@@ -7,7 +7,6 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
-import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
@@ -24,12 +23,13 @@ public class SettlementResilience {
                 .intervalFunction(IntervalFunction.ofExponentialRandomBackoff(props.retry().initialBackoff(), 2.0, 0.2))
                 .retryExceptions(SettlementUnavailableException.class)
                 .build());
+        SettlementProperties.CircuitBreaker cb = props.circuitBreaker();
         this.circuitBreaker = CircuitBreaker.of("settlement", CircuitBreakerConfig.custom()
-                .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
-                .slidingWindowSize(10)
-                .failureRateThreshold(50)
-                .minimumNumberOfCalls(5)
-                .waitDurationInOpenState(Duration.ofSeconds(10))
+                .slidingWindowType(cb.slidingWindowType())
+                .slidingWindowSize(cb.slidingWindowSize())
+                .failureRateThreshold(cb.failureRateThreshold())
+                .minimumNumberOfCalls(cb.minimumNumberOfCalls())
+                .waitDurationInOpenState(cb.waitDurationInOpenState())
                 .recordExceptions(SettlementUnavailableException.class)
                 .build());
     }

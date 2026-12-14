@@ -35,7 +35,8 @@ class SettlementParticipantTest {
     @BeforeEach
     void setUp() {
         resilience = new SettlementResilience(new SettlementProperties(
-                "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1))));
+                "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1)),
+                SettlementProperties.CircuitBreaker.defaults()));
         participant = new SettlementParticipant(client, resilience, outbox, TransactionOperations.withoutTransaction());
     }
 

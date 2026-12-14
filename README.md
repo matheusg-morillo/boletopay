@@ -49,7 +49,7 @@ Paying the R$ 150.00 demo boleto from `ACC-002` produces `REJECTED` with reason 
 2. Payment that reaches `DONE`.
 3. Payment of the `.66` boleto: `REJECTED`.
 4. Payment of the `.77` boleto: settlement hangs, the saga parks in `SETTLEMENT_UNKNOWN`, and reconciliation moves it to `DONE` roughly 13 to 15 seconds after the `POST`.
-5. Payment of the `.88` boleto: the saga parks, reconciliation queries settlement (`NEVER_SEEN`), resends the same settlement key and reaches `DONE`. The script asserts `resendCount >= 1` and `SETTLEMENT_UNKNOWN` in the history. The resend count can be above 1, because the circuit breaker may still be open from the retries of the preceding `.77` payment, so the first resend can fail fast and be reconciled again.
+5. Payment of the `.88` boleto: the saga parks, reconciliation queries settlement (`NEVER_SEEN`), resends the same settlement key and reaches `DONE`. The script asserts `resendCount >= 1` and `SETTLEMENT_UNKNOWN` in the history. In this order the circuit breaker is open when the `.88` payment starts (see section 5, "Retry, backoff, circuit breaker"), so its first settle call is refused and the saga parks in about 1s. A resend that runs while the breaker is still open fails fast and is reconciled again, so the resend count is usually 2.
 6. Replay of step 2 with the same `Idempotency-Key`: same `workflowId`, no second saga.
 
 **Tests.** `./mvnw verify` runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe). The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. All integration tests share one Spring context, one database and one broker; each test creates its own account.
@@ -67,7 +67,7 @@ These boletos are demo data generated for this project (bank 341, due 2030-12-31
 | `REJECT_150_66` | `34190000090000000000000000000000131380000015066` | R$ 150.66 | Business rejection (`.66`) | `REJECTED` (`SETTLEMENT_REJECTED`), reservation `RELEASED` |
 | `PARK_150_77` | `34190000090000000000000000000000431380000015077` | R$ 150.77 | Hangs past the timeout, settles internally (`.77`) | `SETTLEMENT_UNKNOWN`, then `DONE` through reconciliation (about 13 to 15 s) |
 | `RESEND_150_88` | `34190000090000000000000000000000831380000015088` | R$ 150.88 | Every `settle(K)` hangs and is dropped without registering K, until reconciliation has queried K once. After that, `settle(K)` settles normally (`.88`) | `SETTLEMENT_UNKNOWN`, then `NEVER_SEEN`, resend with the same key, `DONE` |
-| `RETRY_150_99` | `34190000090000000000000000000000131380000015099` | R$ 150.99 | Fails twice (HTTP 503), then succeeds (`.99`) | `DONE` after retry with backoff, no parking |
+| `RETRY_150_99` | `34190000090000000000000000000000131380000015099` | R$ 150.99 | Fails twice (HTTP 503), then succeeds (`.99`) | With a closed circuit breaker, `DONE` after retry with backoff, no parking. Paid within 10s of a `.77` that opened the breaker, the settle call is refused, the saga parks and reconciliation resends it to `DONE`. |
 | `ARRECADACAO_89_90` | `886700000005899000000005000000000000000000000000` | R$ 89.90 | Settles immediately (cents `.90`) | `DONE`. Inquiry returns `dueDate.source = NOT_AVAILABLE` |
 
 Insufficient funds is triggered by amount against the seeded balance (any of the boletos above from `ACC-002`).
@@ -492,13 +492,13 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Settlement call timeout | 2s | Fails fast enough to watch |
 | Retry attempts | 3 | Visible in logs without tedium |
 | Backoff | 500ms, x2, 20% jitter | Park reached in about 7.5s |
-| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | One `.77` saga (3 calls) does not open it. Two in a row do. |
+| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | A `.77` saga makes 3 failed calls. On a fresh breaker that is below the 5-call minimum, so a lone `.77` does not open it. After the happy and `.66` payments (one successful call each, as in `./smoke.sh`) the window holds 5 calls with 3 failures (60%), so the `.77` opens it and the `.88` that follows parks in about 1s. |
 | Circuit open duration | 10s | Long enough to observe, short enough to recover |
 | Reconciliation interval | 5s | Park to self-heal visible in well under a minute |
 | Settlement window (give-up deadline) | 30 min | Long enough for any transient outage. Exercised in tests with an injected `Clock`. |
 | `SETTLEMENT_SENT` staleness | 30s | Well past the retry budget, so the sweep does not race a live call |
 
-All of them are externalised to configuration. The `.77` sequence parks after about 7.5s and is resolved by the next reconciliation run.
+All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `reconciliation.interval`, `reconciliation.stale-after` and `saga.settlement-window`. The backoff multiplier (2) and jitter (20%) are fixed in code. The `.77` sequence parks after about 7.5s and is resolved by the next reconciliation run.
 
 ### Reconciliation job
 
