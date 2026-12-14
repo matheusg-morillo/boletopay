@@ -1,0 +1,21 @@
+src/test/java/com/boletopay/ArchitectureTest.java
+  s_20fc9dee587044::t_2ca6fd979d1795 11,15,34,39,61-68,73-82,86,91
+src/test/java/com/boletopay/payment/application/StartPaymentTest.java
+  s_20fc9dee587044::t_2ca6fd979d1795 1-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36954edd5a419644b33a751dc42ff9c63aa315d3",
+  "prompts": {},
+  "sessions": {
+    "s_20fc9dee587044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b03ca1b-0c09-463d-804f-c08009ce64ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
