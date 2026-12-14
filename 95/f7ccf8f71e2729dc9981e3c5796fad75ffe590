@@ -1,0 +1,42 @@
+src/main/resources/application.yml
+  s_efa386e4c98aac::t_ab2805f7cf6383 24-25
+src/main/java/com/boletopay/ledger/ReservationRepository.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 3-5,22-43
+  s_efa386e4c98aac::t_f9bd146fe841a9 44
+src/main/java/com/boletopay/participant/ValidationParticipant.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 1-30
+src/main/java/com/boletopay/saga/SagaOrchestrator.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 16,18-19,27-28,65-169
+  s_efa386e4c98aac::t_5c2fac2714f5b7 170
+src/test/java/com/boletopay/saga/SagaFlowToSettlementIT.java
+  s_efa386e4c98aac::t_0430c3a691d7c1 1-134
+src/main/java/com/boletopay/config/KafkaConfig.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 5,7-10,36-41
+  s_efa386e4c98aac::t_57fc837ab92d44 42-43
+src/main/java/com/boletopay/ledger/AccountRepository.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 14-23
+src/test/java/com/boletopay/participant/BalanceParticipantIT.java
+  s_efa386e4c98aac::t_0430c3a691d7c1 1-108
+src/main/java/com/boletopay/participant/BalanceParticipant.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 1-62
+src/main/java/com/boletopay/participant/PaymentCommandListener.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 1-42
+src/main/java/com/boletopay/saga/PaymentEventListener.java
+  s_efa386e4c98aac::t_ab2805f7cf6383 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95f7ccf8f71e2729dc9981e3c5796fad75ffe590",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
