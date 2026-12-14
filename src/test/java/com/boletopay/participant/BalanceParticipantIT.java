@@ -2,9 +2,9 @@ package com.boletopay.participant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.boletopay.messaging.SagaMessage.CaptureReservation;
-import com.boletopay.messaging.SagaMessage.ReleaseReservation;
-import com.boletopay.messaging.SagaMessage.ReserveBalance;
+import com.boletopay.shared.messaging.SagaMessage.CaptureReservation;
+import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;
+import com.boletopay.shared.messaging.SagaMessage.ReserveBalance;
 import com.boletopay.support.IntegrationTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

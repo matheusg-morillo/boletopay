@@ -1,8 +1,10 @@
-package com.boletopay.messaging;
+package com.boletopay.shared.infrastructure.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.boletopay.messaging.SagaMessage.*;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.messaging.Topics;
+import com.boletopay.shared.messaging.SagaMessage.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import java.util.stream.Stream;

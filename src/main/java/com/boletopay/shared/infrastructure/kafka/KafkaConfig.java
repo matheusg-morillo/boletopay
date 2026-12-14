@@ -1,7 +1,7 @@
-package com.boletopay.config;
+package com.boletopay.shared.infrastructure.kafka;
 
-import com.boletopay.messaging.Topics;
-import com.boletopay.messaging.UndecodableMessageException;
+import com.boletopay.shared.messaging.Topics;
+import com.boletopay.shared.infrastructure.kafka.UndecodableMessageException;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;

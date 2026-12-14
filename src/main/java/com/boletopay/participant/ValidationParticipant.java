@@ -2,8 +2,8 @@ package com.boletopay.participant;
 
 import com.boletopay.boleto.BoletoParser;
 import com.boletopay.boleto.InvalidBoletoException;
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.application.EventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,9 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ValidationParticipant {
 
     private final BoletoParser parser;
-    private final OutboxWriter outbox;
+    private final EventPublisher outbox;
 
-    public ValidationParticipant(BoletoParser parser, OutboxWriter outbox) {
+    public ValidationParticipant(BoletoParser parser, EventPublisher outbox) {
         this.parser = parser;
         this.outbox = outbox;
     }

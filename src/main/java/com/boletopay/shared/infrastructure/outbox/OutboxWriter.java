@@ -1,8 +1,9 @@
-package com.boletopay.outbox;
+package com.boletopay.shared.infrastructure.outbox;
 
-import com.boletopay.messaging.MessageCodec;
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.messaging.Topics;
+import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.messaging.Topics;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class OutboxWriter {
+public class OutboxWriter implements EventPublisher {
     private final JdbcTemplate jdbc;
     private final MessageCodec codec;
     private final Clock clock;
@@ -25,6 +26,7 @@ public class OutboxWriter {
     }
 
     /** Joins the caller's transaction; fails if there is none. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void append(SagaMessage m) {
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -41,6 +43,7 @@ public class OutboxWriter {
                 now);
     }
 
+    @Override
     public boolean hasUnsent(UUID sagaId, String messageType) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 """

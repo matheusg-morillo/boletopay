@@ -10,8 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.infrastructure.outbox.OutboxWriter;
 import com.boletopay.settlement.SettleResult;
 import com.boletopay.settlement.SettlementClient;
 import com.boletopay.settlement.SettlementProperties;

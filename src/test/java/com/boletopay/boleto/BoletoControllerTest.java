@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.boletopay.api.ApiExceptionHandler;
-import com.boletopay.config.ClockConfig;
+import com.boletopay.shared.infrastructure.ClockConfig;
 import com.boletopay.support.BoletoTestFactory;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.RealBoletoSamples;

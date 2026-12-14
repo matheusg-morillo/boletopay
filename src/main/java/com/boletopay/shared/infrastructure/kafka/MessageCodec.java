@@ -1,5 +1,6 @@
-package com.boletopay.messaging;
+package com.boletopay.shared.infrastructure.kafka;
 
+import com.boletopay.shared.messaging.SagaMessage;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;

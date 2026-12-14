@@ -1,4 +1,4 @@
-package com.boletopay.config;
+package com.boletopay.shared.infrastructure;
 
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;

@@ -1,7 +1,7 @@
 package com.boletopay.participant;
 
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.application.EventPublisher;
 import com.boletopay.settlement.SettleResult;
 import com.boletopay.settlement.SettlementClient;
 import com.boletopay.settlement.SettlementUnavailableException;
@@ -18,10 +18,10 @@ public class SettlementParticipant {
 
     private final SettlementClient client;
     private final SettlementResilience resilience;
-    private final OutboxWriter outbox;
+    private final EventPublisher outbox;
     private final TransactionOperations tx;
 
-    public SettlementParticipant(SettlementClient client, SettlementResilience resilience, OutboxWriter outbox,
+    public SettlementParticipant(SettlementClient client, SettlementResilience resilience, EventPublisher outbox,
             TransactionOperations tx) {
         this.client = client;
         this.resilience = resilience;

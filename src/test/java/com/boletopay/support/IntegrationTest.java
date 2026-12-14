@@ -1,6 +1,6 @@
 package com.boletopay.support;
 
-import com.boletopay.outbox.OutboxDispatcher;
+import com.boletopay.shared.infrastructure.outbox.OutboxDispatcher;
 import com.boletopay.participant.SettlementResilience;
 import java.io.IOException;
 import java.net.ServerSocket;

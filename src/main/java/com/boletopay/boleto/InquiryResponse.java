@@ -1,6 +1,6 @@
 package com.boletopay.boleto;
 
-import com.boletopay.common.Masking;
+import com.boletopay.shared.domain.Masking;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.LocalDate;

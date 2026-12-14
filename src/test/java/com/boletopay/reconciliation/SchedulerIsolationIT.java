@@ -3,8 +3,8 @@ package com.boletopay.reconciliation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.boletopay.messaging.SagaMessage.ReleaseReservation;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;
+import com.boletopay.shared.infrastructure.outbox.OutboxWriter;
 import com.boletopay.saga.SagaRepository;
 import com.boletopay.saga.SagaState;
 import com.boletopay.support.DemoBoletos;

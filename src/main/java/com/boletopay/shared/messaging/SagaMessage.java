@@ -1,4 +1,4 @@
-package com.boletopay.messaging;
+package com.boletopay.shared.messaging;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;

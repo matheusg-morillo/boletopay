@@ -2,8 +2,8 @@ package com.boletopay.participant;
 
 import com.boletopay.ledger.AccountRepository;
 import com.boletopay.ledger.ReservationRepository;
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.application.EventPublisher;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -15,10 +15,10 @@ public class BalanceParticipant {
 
     private final AccountRepository accounts;
     private final ReservationRepository reservations;
-    private final OutboxWriter outbox;
+    private final EventPublisher outbox;
     private final Clock clock;
 
-    public BalanceParticipant(AccountRepository accounts, ReservationRepository reservations, OutboxWriter outbox,
+    public BalanceParticipant(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
             Clock clock) {
         this.accounts = accounts;
         this.reservations = reservations;

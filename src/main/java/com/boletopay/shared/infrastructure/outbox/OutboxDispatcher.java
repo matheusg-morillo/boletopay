@@ -1,4 +1,4 @@
-package com.boletopay.outbox;
+package com.boletopay.shared.infrastructure.outbox;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

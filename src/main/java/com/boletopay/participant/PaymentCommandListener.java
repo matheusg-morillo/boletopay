@@ -1,7 +1,7 @@
 package com.boletopay.participant;
 
-import com.boletopay.messaging.MessageCodec;
-import com.boletopay.messaging.SagaMessage;
+import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;

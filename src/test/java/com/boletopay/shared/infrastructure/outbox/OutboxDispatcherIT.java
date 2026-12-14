@@ -1,15 +1,15 @@
-package com.boletopay.outbox;
+package com.boletopay.shared.infrastructure.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.boletopay.messaging.MessageCodec;
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.messaging.SagaMessage.BalanceReserved;
-import com.boletopay.messaging.SagaMessage.ReleaseReservation;
-import com.boletopay.messaging.SagaMessage.ReserveBalance;
-import com.boletopay.messaging.SagaMessage.SettlePayment;
-import com.boletopay.messaging.Topics;
+import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.messaging.SagaMessage.BalanceReserved;
+import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;
+import com.boletopay.shared.messaging.SagaMessage.ReserveBalance;
+import com.boletopay.shared.messaging.SagaMessage.SettlePayment;
+import com.boletopay.shared.messaging.Topics;
 import com.boletopay.support.IntegrationTest;
 import com.github.dockerjava.api.DockerClient;
 import java.time.Duration;

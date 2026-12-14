@@ -1,4 +1,4 @@
-package com.boletopay.common;
+package com.boletopay.shared.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

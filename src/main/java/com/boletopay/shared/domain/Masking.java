@@ -1,4 +1,4 @@
-package com.boletopay.common;
+package com.boletopay.shared.domain;
 
 public final class Masking {
 

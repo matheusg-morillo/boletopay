@@ -3,8 +3,8 @@ package com.boletopay.saga;
 import com.boletopay.api.ApiError;
 import com.boletopay.api.ApiException;
 import com.boletopay.boleto.ParsedBoleto;
-import com.boletopay.messaging.SagaMessage;
-import com.boletopay.outbox.OutboxWriter;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.application.EventPublisher;
 import com.boletopay.payment.PaymentRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -30,11 +30,11 @@ public class SagaOrchestrator {
 
     private final SagaRepository sagas;
     private final IdempotencyRepository idempotency;
-    private final OutboxWriter outbox;
+    private final EventPublisher outbox;
     private final SagaProperties props;
     private final Clock clock;
 
-    public SagaOrchestrator(SagaRepository sagas, IdempotencyRepository idempotency, OutboxWriter outbox,
+    public SagaOrchestrator(SagaRepository sagas, IdempotencyRepository idempotency, EventPublisher outbox,
             SagaProperties props, Clock clock) {
         this.sagas = sagas;
         this.idempotency = idempotency;

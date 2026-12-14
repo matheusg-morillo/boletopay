@@ -5,7 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.boletopay.boleto.BoletoParser;
 import com.boletopay.ledger.ReservationRepository;
-import com.boletopay.messaging.SagaMessage;
+import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.participant.BalanceParticipant;
 import com.boletopay.saga.Saga;
 import com.boletopay.saga.SagaOrchestrator;

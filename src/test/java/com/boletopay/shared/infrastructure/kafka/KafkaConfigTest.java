@@ -1,4 +1,4 @@
-package com.boletopay.config;
+package com.boletopay.shared.infrastructure.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

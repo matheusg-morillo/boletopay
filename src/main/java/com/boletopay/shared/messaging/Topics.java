@@ -1,4 +1,4 @@
-package com.boletopay.messaging;
+package com.boletopay.shared.messaging;
 
 public final class Topics {
     public static final String PAYMENT_COMMANDS = "payment.commands";

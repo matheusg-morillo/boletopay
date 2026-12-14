@@ -1,4 +1,4 @@
-package com.boletopay.outbox;
+package com.boletopay.shared.infrastructure.outbox;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

@@ -1,4 +1,4 @@
-package com.boletopay.outbox;
+package com.boletopay.shared.infrastructure.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -3,7 +3,7 @@ package com.boletopay.saga;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.boletopay.messaging.Topics;
+import com.boletopay.shared.messaging.Topics;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
