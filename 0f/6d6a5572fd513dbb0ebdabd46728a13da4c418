@@ -1,0 +1,23 @@
+src/test/java/com/boletopay/support/RealBoletoSamples.java
+  s_efa386e4c98aac::t_0cac6c1260bfb0 1-63
+src/test/java/com/boletopay/boleto/CheckDigitsTest.java
+  s_efa386e4c98aac::t_0cac6c1260bfb0 1-78
+src/main/java/com/boletopay/boleto/CheckDigits.java
+  s_efa386e4c98aac::t_ae10a5ac737493 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f6d6a5572fd513dbb0ebdabd46728a13da4c418",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
