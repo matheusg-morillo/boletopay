@@ -28,15 +28,22 @@ public class BalanceParticipant {
 
     @Transactional
     public void reserve(SagaMessage.ReserveBalance cmd) {
-        if (reservations.findBySagaId(cmd.sagaId()).isPresent()) {
-            outbox.append(new SagaMessage.BalanceReserved(cmd.sagaId()));
+        Optional<ReservationRepository.Reservation> existing = reservations.findBySagaId(cmd.sagaId());
+        if (existing.isPresent()) {
+            // A duplicate repeats the original answer and never touches the balance again.
+            outbox.append(ReservationRepository.DECLINED.equals(existing.get().status())
+                    ? new SagaMessage.InsufficientFunds(cmd.sagaId())
+                    : new SagaMessage.BalanceReserved(cmd.sagaId()));
             return;
         }
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         if (accounts.debitIfSufficient(cmd.accountId(), cmd.amountCents())) {
-            reservations.insertHeld(cmd.sagaId(), cmd.accountId(), cmd.amountCents(),
-                    clock.instant().truncatedTo(ChronoUnit.MICROS));
+            reservations.insertHeld(cmd.sagaId(), cmd.accountId(), cmd.amountCents(), now);
             outbox.append(new SagaMessage.BalanceReserved(cmd.sagaId()));
         } else {
+            if (accounts.exists(cmd.accountId())) {
+                reservations.insertDeclined(cmd.sagaId(), cmd.accountId(), cmd.amountCents(), now);
+            }
             outbox.append(new SagaMessage.InsufficientFunds(cmd.sagaId()));
         }
     }

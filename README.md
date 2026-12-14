@@ -956,7 +956,7 @@ The inquiry response marks the result with `"source": "MOCKED"` and masks the do
 
 | Operation | Effect |
 |---|---|
-| Reserve | Debits the amount from the account and creates a `HELD` reservation, unique per saga id. A duplicate command re-emits `BalanceReserved` for the existing reservation. Emits `InsufficientFunds` if the balance is too low. |
+| Reserve | Debits the amount from the account and creates a `HELD` reservation, unique per saga id. A duplicate command re-emits `BalanceReserved` for the existing reservation. If the balance is too low, records a `DECLINED` row (no funds move) and emits `InsufficientFunds`. A duplicate of a declined command emits `InsufficientFunds` again without touching the balance, even if the balance rose in between. |
 | Capture | `HELD` to `CAPTURED`. The money stays debited. Idempotent. |
 | Release | `HELD` to `RELEASED`, crediting the account back. Idempotent. |
 
@@ -1033,7 +1033,7 @@ The modulo 11 remainder conventions and the date-factor rollover are the two pla
 Three distinct layers, often conflated.
 
 1. **`Idempotency-Key` header.** A unique constraint on the key. A replay returns the original workflow id without creating a second saga (`202` on creation, `200` on replay). The key is scoped to the key alone and the stored record keeps a hash of the request body, so the same key with a different body is a client error (`409`, `IDEMPOTENCY_KEY_REUSED`). A replay that arrives while the first request is still in flight resolves on the unique constraint and reads the existing saga. Keys are retained indefinitely in this exercise.
-2. **Idempotent consumers.** Every Kafka message can arrive more than once. The orchestrator absorbs duplicates through its state guard: an event for a saga in a state that does not accept it is a logged no-op, and `DONE` and `REJECTED` absorb everything. Participants dedupe on their own: a reservation is unique per saga id, so a duplicate `ReserveBalance` re-emits `BalanceReserved` for the existing reservation rather than holding funds twice. A duplicate `SettlePayment` reuses the same key, which settlement dedupes.
+2. **Idempotent consumers.** Every Kafka message can arrive more than once. The orchestrator absorbs duplicates through its state guard: an event for a saga in a state that does not accept it is a logged no-op, and `DONE` and `REJECTED` absorb everything. Participants dedupe on their own: a reservation is unique per saga id, so a duplicate `ReserveBalance` re-emits the original answer rather than deciding again. After a hold it re-emits `BalanceReserved` without holding funds twice. After a decline (recorded as a `DECLINED` row) it re-emits `InsufficientFunds`, so a balance that rose in between cannot produce a hold that the already `REJECTED` saga would never capture or release. A duplicate `SettlePayment` reuses the same key, which settlement dedupes.
 3. **Idempotent compensation.** Release is reachable from the Kafka path and from reconciliation. It is keyed on the reservation id and guarded so a double release cannot double-credit.
 
 **Reservation lifecycle.** A reservation is `HELD`, then exactly one of `CAPTURED` or `RELEASED`, and every terminal saga lands on one:
@@ -1042,7 +1042,7 @@ Three distinct layers, often conflated.
 |---|---|
 | `DONE` | **Captured**: debited for real, reservation closed |
 | `REJECTED` after reservation | **Released**: funds returned |
-| `REJECTED` before reservation | No reservation existed, nothing to do |
+| `REJECTED` before reservation | No funds were held, nothing to do. An `INSUFFICIENT_FUNDS` decline leaves a `DECLINED` row that capture and release ignore. |
 
 Capture and release are both keyed on the reservation id and idempotent, and a reservation already in a terminal state cannot be moved to the other one. The orchestrator's absorbing terminal states already mean only one of the two commands is issued for a saga. The reservation guard is defence in depth against a saga that is both captured and released.
 

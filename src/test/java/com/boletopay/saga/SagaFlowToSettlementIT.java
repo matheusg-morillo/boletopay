@@ -78,8 +78,8 @@ class SagaFlowToSettlementIT extends IntegrationTest {
                 () -> assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.REJECTED));
 
         assertThat(sagas.findById(id).orElseThrow().reason()).isEqualTo("INSUFFICIENT_FUNDS");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ?", Integer.class, id))
-                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ? AND status <> 'DECLINED'",
+                Integer.class, id)).isZero();
     }
 
     @Test

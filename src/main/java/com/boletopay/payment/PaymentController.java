@@ -82,7 +82,9 @@ public class PaymentController {
             throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.INVALID_WORKFLOW_ID);
         }
         Saga s = sagas.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ApiError.WORKFLOW_NOT_FOUND));
-        String reservation = reservations.findBySagaId(id).map(ReservationRepository.Reservation::status).orElse(null);
+        // A DECLINED row is the balance participant's dedupe record: no funds were ever held, so no reservation.
+        String reservation = reservations.findBySagaId(id).map(ReservationRepository.Reservation::status)
+                .filter(st -> !ReservationRepository.DECLINED.equals(st)).orElse(null);
         return new PaymentStatusResponse(s.id(), s.state().name(), s.lastTrigger(), s.reason(), reservation,
                 s.attempts(), s.resendCount(), s.deadlineAt(), sagas.history(id));
     }

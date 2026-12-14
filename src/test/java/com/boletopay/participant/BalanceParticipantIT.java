@@ -87,14 +87,41 @@ class BalanceParticipantIT extends IntegrationTest {
     }
 
     @Test
-    void insufficientFundsEmitsEventWithoutReservation() {
+    void insufficientFundsEmitsEventAndRecordsDecline() {
         String acc = newAccount(100);
         UUID id = UUID.randomUUID();
         participant.reserve(new ReserveBalance(id, acc, 15_000));
         assertThat(balanceOf(acc)).isEqualTo(100);
         assertThat(emitted(id, "InsufficientFunds")).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ?", Integer.class, id))
-                .isZero();
+        assertThat(status(id)).isEqualTo("DECLINED");
+    }
+
+    @Test
+    void duplicateReserveAfterDeclineRepeatsDeclineEvenIfBalanceRose() {
+        String acc = newAccount(100);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        jdbc.update("UPDATE account SET balance_cents = balance_cents + 100000 WHERE id = ?", acc);
+
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+
+        assertThat(balanceOf(acc)).isEqualTo(100_100);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ? AND status = 'HELD'",
+                Integer.class, id)).isZero();
+        assertThat(emitted(id, "InsufficientFunds")).isEqualTo(2);
+        assertThat(emitted(id, "BalanceReserved")).isZero();
+    }
+
+    @Test
+    void declinedReservationIsNeitherCapturedNorReleased() {
+        String acc = newAccount(100);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.release(new ReleaseReservation(id));
+        participant.capture(new CaptureReservation(id));
+        assertThat(balanceOf(acc)).isEqualTo(100);
+        assertThat(emitted(id, "ReservationReleased")).isZero();
+        assertThat(emitted(id, "ReservationCaptured")).isZero();
     }
 
     @Test

@@ -177,6 +177,17 @@ class PaymentApiIT extends IntegrationTest {
     }
 
     @Test
+    void insufficientFundsShowsNoReservation() {
+        Reply created = post(key(), DemoBoletos.HAPPY_150_00, newAccount(100));
+        String id = created.body().get("workflowId").asText();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(
+                () -> assertThat(status(id).body().get("status").asText()).isEqualTo("REJECTED"));
+        JsonNode b = status(id).body();
+        assertThat(b.get("reason").asText()).isEqualTo("INSUFFICIENT_FUNDS");
+        assertThat(b.get("reservation").isNull()).isTrue();
+    }
+
+    @Test
     void statusShowsHistoryAndDeadline() {
         Reply created = post(key(), DemoBoletos.HAPPY_150_00, newAccount(100_000));
         Reply r = status(created.body().get("workflowId").asText());

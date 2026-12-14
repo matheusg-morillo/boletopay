@@ -11,6 +11,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ReservationRepository {
 
+    public static final String DECLINED = "DECLINED";
+
     public record Reservation(UUID id, UUID sagaId, String accountId, long amountCents, String status) {}
 
     private final JdbcTemplate jdbc;
@@ -20,11 +22,20 @@ public class ReservationRepository {
     }
 
     public void insertHeld(UUID sagaId, String accountId, long amountCents, Instant now) {
+        insert(sagaId, accountId, amountCents, "HELD", now);
+    }
+
+    /** Records a decline (no funds moved), so a duplicate ReserveBalance repeats the same answer. */
+    public void insertDeclined(UUID sagaId, String accountId, long amountCents, Instant now) {
+        insert(sagaId, accountId, amountCents, "DECLINED", now);
+    }
+
+    private void insert(UUID sagaId, String accountId, long amountCents, String status, Instant now) {
         OffsetDateTime at = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         jdbc.update("""
                 INSERT INTO reservation (id, saga_id, account_id, amount_cents, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'HELD', ?, ?)""",
-                UUID.randomUUID(), sagaId, accountId, amountCents, at, at);
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                UUID.randomUUID(), sagaId, accountId, amountCents, status, at, at);
     }
 
     /** HELD to CAPTURED. Returns true only when a row changed. */
