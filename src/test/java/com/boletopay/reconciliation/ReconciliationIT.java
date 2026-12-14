@@ -12,7 +12,7 @@ import com.boletopay.saga.SagaOrchestrator;
 import com.boletopay.saga.SagaRepository;
 import com.boletopay.saga.SagaState;
 import com.boletopay.saga.Trigger;
-import com.boletopay.settlement.SettleResult;
+import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;

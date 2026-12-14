@@ -1,4 +1,4 @@
-package com.boletopay.settlement.mock;
+package com.boletopay.mockprovider;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;

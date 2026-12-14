@@ -1,4 +1,4 @@
-package com.boletopay.settlement;
+package com.boletopay.settlement.infrastructure;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowType;
 import java.time.Duration;

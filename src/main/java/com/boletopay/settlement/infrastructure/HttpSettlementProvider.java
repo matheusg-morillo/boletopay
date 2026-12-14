@@ -1,5 +1,10 @@
-package com.boletopay.settlement;
+package com.boletopay.settlement.infrastructure;
 
+import com.boletopay.settlement.application.port.SettlementProvider;
+import com.boletopay.settlement.domain.CancelResult;
+import com.boletopay.settlement.domain.QueryResult;
+import com.boletopay.settlement.domain.SettleResult;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.net.http.HttpClient;
 import java.util.Map;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -8,11 +13,11 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 @Component
-public class HttpSettlementClient implements SettlementClient {
+public class HttpSettlementProvider implements SettlementProvider {
 
     private final RestClient http;
 
-    public HttpSettlementClient(SettlementProperties props) {
+    public HttpSettlementProvider(SettlementProperties props) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build());
         factory.setReadTimeout(props.timeout());

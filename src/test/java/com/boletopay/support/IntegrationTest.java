@@ -1,7 +1,7 @@
 package com.boletopay.support;
 
 import com.boletopay.shared.infrastructure.outbox.OutboxDispatcher;
-import com.boletopay.participant.SettlementResilience;
+import com.boletopay.settlement.infrastructure.SettlementResilience;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.UUID;
@@ -38,7 +38,7 @@ public abstract class IntegrationTest {
     private JdbcTemplate testJdbc;
 
     @Autowired
-    protected FaultInjectingSettlementClient faults;
+    protected FaultInjectingSettlementProvider faults;
 
     @Autowired
     protected SettlementResilience resilience;

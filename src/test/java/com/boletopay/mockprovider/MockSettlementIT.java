@@ -1,4 +1,4 @@
-package com.boletopay.settlement.mock;
+package com.boletopay.mockprovider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

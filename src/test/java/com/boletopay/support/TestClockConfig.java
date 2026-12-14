@@ -1,6 +1,6 @@
 package com.boletopay.support;
 
-import com.boletopay.settlement.HttpSettlementClient;
+import com.boletopay.settlement.infrastructure.HttpSettlementProvider;
 import java.time.Instant;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -16,7 +16,7 @@ public class TestClockConfig {
 
     @Bean
     @Primary
-    FaultInjectingSettlementClient faultInjectingSettlementClient(HttpSettlementClient http) {
-        return new FaultInjectingSettlementClient(http);
+    FaultInjectingSettlementProvider faultInjectingSettlementProvider(HttpSettlementProvider http) {
+        return new FaultInjectingSettlementProvider(http);
     }
 }

@@ -1,27 +1,27 @@
 package com.boletopay.support;
 
-import com.boletopay.settlement.CancelResult;
-import com.boletopay.settlement.HttpSettlementClient;
-import com.boletopay.settlement.QueryResult;
-import com.boletopay.settlement.SettleResult;
-import com.boletopay.settlement.SettlementClient;
-import com.boletopay.settlement.SettlementUnavailableException;
+import com.boletopay.settlement.domain.CancelResult;
+import com.boletopay.settlement.infrastructure.HttpSettlementProvider;
+import com.boletopay.settlement.domain.QueryResult;
+import com.boletopay.settlement.domain.SettleResult;
+import com.boletopay.settlement.application.port.SettlementProvider;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class FaultInjectingSettlementClient implements SettlementClient {
+public class FaultInjectingSettlementProvider implements SettlementProvider {
 
     public final AtomicBoolean unreachable = new AtomicBoolean(false);
     public final ConcurrentHashMap<String, AtomicInteger> queryCallsByKey = new ConcurrentHashMap<>();
     /** A query for a key with a gate blocks until the gate opens (capped at 30s so a failed test cannot hang). */
     public final ConcurrentHashMap<String, CountDownLatch> queryGates = new ConcurrentHashMap<>();
 
-    private final HttpSettlementClient delegate;
+    private final HttpSettlementProvider delegate;
 
-    public FaultInjectingSettlementClient(HttpSettlementClient delegate) {
+    public FaultInjectingSettlementProvider(HttpSettlementProvider delegate) {
         this.delegate = delegate;
     }
 

@@ -4,10 +4,10 @@ import com.boletopay.saga.Saga;
 import com.boletopay.saga.SagaOrchestrator;
 import com.boletopay.saga.SagaRepository;
 import com.boletopay.saga.Trigger;
-import com.boletopay.settlement.CancelResult;
-import com.boletopay.settlement.QueryResult;
-import com.boletopay.settlement.SettlementClient;
-import com.boletopay.settlement.SettlementUnavailableException;
+import com.boletopay.settlement.domain.CancelResult;
+import com.boletopay.settlement.domain.QueryResult;
+import com.boletopay.settlement.application.SettlementQueries;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -24,11 +24,11 @@ public class ReconciliationJob {
 
     private final SagaRepository sagas;
     private final SagaOrchestrator orchestrator;
-    private final SettlementClient settlement;
+    private final SettlementQueries settlement;
     private final ReconciliationProperties props;
     private final Clock clock;
 
-    public ReconciliationJob(SagaRepository sagas, SagaOrchestrator orchestrator, SettlementClient settlement,
+    public ReconciliationJob(SagaRepository sagas, SagaOrchestrator orchestrator, SettlementQueries settlement,
             ReconciliationProperties props, Clock clock) {
         this.sagas = sagas;
         this.orchestrator = orchestrator;

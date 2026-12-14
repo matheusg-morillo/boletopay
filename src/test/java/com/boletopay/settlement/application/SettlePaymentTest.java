@@ -1,4 +1,4 @@
-package com.boletopay.participant;
+package com.boletopay.settlement.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,11 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.shared.infrastructure.outbox.OutboxWriter;
-import com.boletopay.settlement.SettleResult;
-import com.boletopay.settlement.SettlementClient;
-import com.boletopay.settlement.SettlementProperties;
-import com.boletopay.settlement.SettlementUnavailableException;
+import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.settlement.domain.SettleResult;
+import com.boletopay.settlement.application.port.SettlementProvider;
+import com.boletopay.settlement.infrastructure.SettlementProperties;
+import com.boletopay.settlement.infrastructure.SettlementResilience;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,12 +24,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionOperations;
 
-class SettlementParticipantTest {
+class SettlePaymentTest {
 
-    private final SettlementClient client = mock(SettlementClient.class);
-    private final OutboxWriter outbox = mock(OutboxWriter.class);
+    private final SettlementProvider client = mock(SettlementProvider.class);
+    private final EventPublisher outbox = mock(EventPublisher.class);
     private SettlementResilience resilience;
-    private SettlementParticipant participant;
+    private SettlePayment participant;
     private final UUID id = UUID.randomUUID();
     private final SagaMessage.SettlePayment cmd = new SagaMessage.SettlePayment(id, "stl-" + id, 15_000);
 
@@ -37,7 +38,7 @@ class SettlementParticipantTest {
         resilience = new SettlementResilience(new SettlementProperties(
                 "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1)),
                 SettlementProperties.CircuitBreaker.defaults()));
-        participant = new SettlementParticipant(client, resilience, outbox, TransactionOperations.withoutTransaction());
+        participant = new SettlePayment(client, resilience, outbox, TransactionOperations.withoutTransaction());
     }
 
     private SagaMessage appended() {

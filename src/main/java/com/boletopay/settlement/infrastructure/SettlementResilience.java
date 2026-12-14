@@ -1,7 +1,8 @@
-package com.boletopay.participant;
+package com.boletopay.settlement.infrastructure;
 
-import com.boletopay.settlement.SettlementProperties;
-import com.boletopay.settlement.SettlementUnavailableException;
+import com.boletopay.settlement.application.port.CallProtection;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.core.IntervalFunction;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /** Retry wraps the circuit breaker: every attempt counts against the breaker window. */
 @Component
-public class SettlementResilience {
+public class SettlementResilience implements CallProtection {
 
     private final Retry retry;
     private final CircuitBreaker circuitBreaker;
@@ -34,8 +35,14 @@ public class SettlementResilience {
                 .build());
     }
 
-    public <T> T execute(Supplier<T> call) {
-        return Retry.decorateSupplier(retry, CircuitBreaker.decorateSupplier(circuitBreaker, call)).get();
+    /** An open circuit is not retried: CallNotPermittedException escapes the retry and is translated here. */
+    @Override
+    public <T> T protect(Supplier<T> call) {
+        try {
+            return Retry.decorateSupplier(retry, CircuitBreaker.decorateSupplier(circuitBreaker, call)).get();
+        } catch (CallNotPermittedException e) {
+            throw new SettlementUnavailableException("Settlement circuit open", e);
+        }
     }
 
     public CircuitBreaker circuitBreaker() {

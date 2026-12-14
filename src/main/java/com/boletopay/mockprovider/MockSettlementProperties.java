@@ -1,4 +1,4 @@
-package com.boletopay.settlement.mock;
+package com.boletopay.mockprovider;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

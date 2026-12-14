@@ -1,4 +1,4 @@
-package com.boletopay.settlement.mock;
+package com.boletopay.mockprovider;
 
 import io.swagger.v3.oas.annotations.Hidden;
 import java.util.Map;

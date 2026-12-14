@@ -1,8 +1,7 @@
-package com.boletopay.participant;
+package com.boletopay.settlement.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.boletopay.settlement.SettlementProperties;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
