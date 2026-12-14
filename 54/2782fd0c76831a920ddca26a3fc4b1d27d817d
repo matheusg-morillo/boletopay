@@ -1,0 +1,38 @@
+src/main/java/com/boletopay/boleto/BeneficiarioRegistry.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-8
+src/main/java/com/boletopay/api/ApiExceptionHandler.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-41
+src/test/java/com/boletopay/boleto/BoletoControllerTest.java
+  s_efa386e4c98aac::t_3166efb2ce37ca 1-85,88-96
+  s_efa386e4c98aac::t_8dc55700a50c52 86-87
+src/main/java/com/boletopay/api/ApiException.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-23
+src/test/java/com/boletopay/common/MaskingTest.java
+  s_efa386e4c98aac::t_3166efb2ce37ca 1-16
+src/main/java/com/boletopay/boleto/BoletoController.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-32
+src/main/java/com/boletopay/boleto/InquiryResponse.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-40
+src/main/java/com/boletopay/common/Masking.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-14
+src/main/java/com/boletopay/api/ApiError.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-11
+src/main/java/com/boletopay/boleto/MockBeneficiarioRegistry.java
+  s_efa386e4c98aac::t_e4e2950308d632 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "542782fd0c76831a920ddca26a3fc4b1d27d817d",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
