@@ -128,4 +128,35 @@ class MockSettlementIT extends IntegrationTest {
         jdbc.update("INSERT INTO mock_settlement (settlement_key, status, updated_at) VALUES (?, 'IN_FLIGHT', now())", k);
         assertThat(cancel(k)).isEqualTo("IN_FLIGHT");
     }
+
+    @Test
+    void amount88AfterCancelIsRejectedWithoutHang() {
+        String k = key();
+        cancel(k);
+        assertThat(settle(shortClient, k, 10_088).getBody()).containsEntry("status", "REJECTED");
+    }
+
+    @Test
+    void amount66OnSettledKeyReturnsSettled() {
+        String k = key();
+        jdbc.update("INSERT INTO mock_settlement (settlement_key, status, updated_at) VALUES (?, 'SETTLED', now())", k);
+        assertThat(settle(client, k, 10_066).getBody()).containsEntry("status", "SETTLED");
+    }
+
+    @Test
+    void amount99AfterCancelIsRejectedImmediately() {
+        String k = key();
+        cancel(k);
+        ResponseEntity<Map<String, String>> first = settle(client, k, 10_099);
+        assertThat(first.getStatusCode().value()).isEqualTo(200);
+        assertThat(first.getBody()).containsEntry("status", "REJECTED");
+    }
+
+    @Test
+    void amount77StillHangsWhenRowExists() {
+        String k = key();
+        assertThatThrownBy(() -> settle(shortClient, k, 10_077)).isInstanceOf(ResourceAccessException.class);
+        assertThatThrownBy(() -> settle(shortClient, k, 10_077)).isInstanceOf(ResourceAccessException.class);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(query(k)).isEqualTo("SETTLED"));
+    }
 }

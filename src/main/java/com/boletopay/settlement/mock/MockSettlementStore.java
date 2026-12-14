@@ -26,7 +26,13 @@ public class MockSettlementStore {
 
     @Transactional
     public SettleOutcome settle(String key, long amountCents) {
-        return switch ((int) (amountCents % 100)) {
+        int magic = (int) (amountCents % 100);
+        // Short-circuit only: an existing row always wins. The decisive write is still INSERT ... ON CONFLICT.
+        String existing = findStatus(key);
+        if (existing != null && !"IN_FLIGHT".equals(existing)) {
+            return new SettleOutcome("SETTLED".equals(existing) ? "SETTLED" : "REJECTED", magic == 77);
+        }
+        return switch (magic) {
             case 66 -> new SettleOutcome(insertAndRead(key, "REJECTED", amountCents), false);
             case 77 -> new SettleOutcome(insertAndRead(key, "SETTLED", amountCents), true);
             case 88 -> isQueried(key)
@@ -71,6 +77,11 @@ public class MockSettlementStore {
         String stored = jdbc.queryForObject("SELECT status FROM mock_settlement WHERE settlement_key = ?",
                 String.class, key);
         return stored.equals("CANCELLED") && !status.equals("CANCELLED") ? "REJECTED" : stored;
+    }
+
+    private String findStatus(String key) {
+        return jdbc.query("SELECT status FROM mock_settlement WHERE settlement_key = ?",
+                (rs, i) -> rs.getString(1), key).stream().findFirst().orElse(null);
     }
 
     private boolean isQueried(String key) {
