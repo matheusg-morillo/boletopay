@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.boletopay.boleto.BoletoParser;
-import com.boletopay.ledger.ReservationRepository;
+import com.boletopay.balance.application.ReleaseReservation;
+import com.boletopay.balance.domain.ReservationRepository;
 import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.participant.BalanceParticipant;
 import com.boletopay.saga.Saga;
 import com.boletopay.saga.SagaOrchestrator;
 import com.boletopay.saga.SagaRepository;
@@ -42,7 +42,7 @@ class ReconciliationIT extends IntegrationTest {
     @Autowired SagaOrchestrator orchestrator;
     @Autowired SagaRepository sagas;
     @Autowired ReservationRepository reservations;
-    @Autowired BalanceParticipant balance;
+    @Autowired ReleaseReservation balance;
     @Autowired BoletoParser parser;
     @Autowired JdbcTemplate jdbc;
 

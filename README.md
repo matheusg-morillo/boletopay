@@ -197,14 +197,17 @@ the reconciliation job can never interleave a transition.
 
 | Topic | Produced by (via outbox) | Consumed by | Key |
 |---|---|---|---|
-| `payment.commands` | Orchestrator | Validation + Balance Participants | saga id |
-| `settlement.commands` | Orchestrator | Settlement Participant | saga id |
-| `payment.events` | All participants | Orchestrator | saga id |
+| `payment.commands` | Orchestrator | Validation Participant (group `payment-validation`), Balance Participant (group `balance`) | saga id |
+| `settlement.commands` | Orchestrator | Settlement Participant (group `settlement`) | saga id |
+| `payment.events` | All participants | Orchestrator (group `orchestrator`) | saga id |
 | `payment.dlq` | Consumer error handler | none (inspected by hand) | saga id |
 
 Keying by saga id guarantees per-saga ordering within a partition while
 allowing parallelism across sagas. Settlement has its own topic so a slow
-settlement call cannot delay validation or balance commands.
+settlement call cannot delay validation or balance commands. Validation and
+balance read `payment.commands` in separate consumer groups, each handling
+only its own message types, so a decode failure on `payment.commands` is
+dead-lettered once per consuming group.
 
 Consumers commit their Kafka offset only **after** their database
 transaction commits. A crash between the two redelivers the message, which

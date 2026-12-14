@@ -1,9 +1,11 @@
-package com.boletopay.participant;
+package com.boletopay.balance.application;
 
-import com.boletopay.ledger.AccountRepository;
-import com.boletopay.ledger.ReservationRepository;
-import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.balance.domain.AccountRepository;
+import com.boletopay.balance.domain.Reservation;
+import com.boletopay.balance.domain.ReservationRepository;
+import com.boletopay.balance.domain.ReservationStatus;
 import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.messaging.SagaMessage;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -11,14 +13,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class BalanceParticipant {
+public class ReserveBalance {
 
     private final AccountRepository accounts;
     private final ReservationRepository reservations;
     private final EventPublisher outbox;
     private final Clock clock;
 
-    public BalanceParticipant(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
+    public ReserveBalance(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
             Clock clock) {
         this.accounts = accounts;
         this.reservations = reservations;
@@ -28,10 +30,10 @@ public class BalanceParticipant {
 
     @Transactional
     public void reserve(SagaMessage.ReserveBalance cmd) {
-        Optional<ReservationRepository.Reservation> existing = reservations.findBySagaId(cmd.sagaId());
+        Optional<Reservation> existing = reservations.findBySagaId(cmd.sagaId());
         if (existing.isPresent()) {
             // A duplicate repeats the original answer and never touches the balance again.
-            outbox.append(ReservationRepository.DECLINED.equals(existing.get().status())
+            outbox.append(existing.get().status() == ReservationStatus.DECLINED
                     ? new SagaMessage.InsufficientFunds(cmd.sagaId())
                     : new SagaMessage.BalanceReserved(cmd.sagaId()));
             return;
@@ -45,25 +47,6 @@ public class BalanceParticipant {
                 reservations.insertDeclined(cmd.sagaId(), cmd.accountId(), cmd.amountCents(), now);
             }
             outbox.append(new SagaMessage.InsufficientFunds(cmd.sagaId()));
-        }
-    }
-
-    @Transactional
-    public void capture(SagaMessage.CaptureReservation cmd) {
-        if (reservations.capture(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
-            outbox.append(new SagaMessage.ReservationCaptured(cmd.sagaId()));
-        }
-    }
-
-    @Transactional
-    public void release(SagaMessage.ReleaseReservation cmd) {
-        Optional<ReservationRepository.Reservation> r = reservations.findBySagaId(cmd.sagaId());
-        if (r.isEmpty()) {
-            return;
-        }
-        if (reservations.release(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
-            accounts.credit(r.get().accountId(), r.get().amountCents());
-            outbox.append(new SagaMessage.ReservationReleased(cmd.sagaId()));
         }
     }
 }

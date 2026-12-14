@@ -2,10 +2,9 @@ package com.boletopay.payment;
 
 import com.boletopay.api.ApiError;
 import com.boletopay.api.ApiException;
+import com.boletopay.balance.application.BalanceQueries;
 import com.boletopay.boleto.BoletoParser;
 import com.boletopay.boleto.ParsedBoleto;
-import com.boletopay.ledger.AccountRepository;
-import com.boletopay.ledger.ReservationRepository;
 import com.boletopay.saga.Saga;
 import com.boletopay.saga.SagaOrchestrator;
 import com.boletopay.saga.SagaRepository;
@@ -27,18 +26,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     private final BoletoParser parser;
-    private final AccountRepository accounts;
+    private final BalanceQueries balance;
     private final SagaOrchestrator orchestrator;
     private final SagaRepository sagas;
-    private final ReservationRepository reservations;
 
-    public PaymentController(BoletoParser parser, AccountRepository accounts, SagaOrchestrator orchestrator,
-            SagaRepository sagas, ReservationRepository reservations) {
+    public PaymentController(BoletoParser parser, BalanceQueries balance, SagaOrchestrator orchestrator,
+            SagaRepository sagas) {
         this.parser = parser;
-        this.accounts = accounts;
+        this.balance = balance;
         this.orchestrator = orchestrator;
         this.sagas = sagas;
-        this.reservations = reservations;
     }
 
     @PostMapping
@@ -58,7 +55,7 @@ public class PaymentController {
         if (boleto.amountCents() == null || boleto.amountCents() <= 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ApiError.ZERO_AMOUNT);
         }
-        if (!accounts.exists(request.payerAccountId())) {
+        if (!balance.accountExists(request.payerAccountId())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ApiError.UNKNOWN_ACCOUNT);
         }
         var result = orchestrator.start(idempotencyKey, request, boleto);
@@ -82,9 +79,7 @@ public class PaymentController {
             throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.INVALID_WORKFLOW_ID);
         }
         Saga s = sagas.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ApiError.WORKFLOW_NOT_FOUND));
-        // A DECLINED row is the balance participant's dedupe record: no funds were ever held, so no reservation.
-        String reservation = reservations.findBySagaId(id).map(ReservationRepository.Reservation::status)
-                .filter(st -> !ReservationRepository.DECLINED.equals(st)).orElse(null);
+        String reservation = balance.visibleReservationStatus(id).orElse(null);
         return new PaymentStatusResponse(s.id(), s.state().name(), s.lastTrigger(), s.reason(), reservation,
                 s.attempts(), s.resendCount(), s.deadlineAt(), sagas.history(id));
     }

@@ -15,25 +15,21 @@ public class PaymentCommandListener {
 
     private final MessageCodec codec;
     private final ValidationParticipant validation;
-    private final BalanceParticipant balance;
 
-    public PaymentCommandListener(MessageCodec codec, ValidationParticipant validation, BalanceParticipant balance) {
+    public PaymentCommandListener(MessageCodec codec, ValidationParticipant validation) {
         this.codec = codec;
         this.validation = validation;
-        this.balance = balance;
     }
 
-    @KafkaListener(topics = "payment.commands", groupId = "participants")
+    @KafkaListener(topics = "payment.commands", groupId = "payment-validation")
     public void onCommand(String payload) {
         SagaMessage message = codec.decode(payload);
         MDC.put("sagaId", String.valueOf(message.sagaId()));
         try {
-            switch (message) {
-                case SagaMessage.ValidateBarcode c -> validation.validate(c);
-                case SagaMessage.ReserveBalance c -> balance.reserve(c);
-                case SagaMessage.CaptureReservation c -> balance.capture(c);
-                case SagaMessage.ReleaseReservation c -> balance.release(c);
-                default -> log.info("Ignoring {} on commands topic", message.getClass().getSimpleName());
+            if (message instanceof SagaMessage.ValidateBarcode c) {
+                validation.validate(c);
+            } else {
+                log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
             }
         } finally {
             MDC.remove("sagaId");
