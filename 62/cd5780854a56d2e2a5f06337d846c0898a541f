@@ -1,0 +1,187 @@
+src/main/java/com/boletopay/payment/domain/boleto/DueDates.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-26
+src/main/java/com/boletopay/payment/domain/saga/SagaRepository.java
+  s_20fc9dee587044::t_a078394ee8a59b 9-21,23-27
+  s_20fc9dee587044::t_f550ec2aa38466 1-8,22,28
+src/main/java/com/boletopay/payment/application/ValidateBarcode.java
+  s_20fc9dee587044::t_7235bdcb3c20da 11,16
+  s_20fc9dee587044::t_f550ec2aa38466 1-10,12-15,17-30
+src/main/java/com/boletopay/payment/infrastructure/web/ApiException.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-23
+src/main/java/com/boletopay/payment/infrastructure/web/PaymentController.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,6-23,26,30-41,45-58,63-64
+  s_20fc9dee587044::t_8ff9aa2550b4a7 3-5,24-25,27-29,42-44,59-62
+src/test/java/com/boletopay/payment/application/SagaOrchestratorIT.java
+  s_20fc9dee587044::t_edf15111a713bb 6-9
+  s_20fc9dee587044::t_f550ec2aa38466 1-5,10-69
+src/test/java/com/boletopay/payment/application/StartPaymentIT.java
+  s_20fc9dee587044::t_bd9295cf38f9ad 1-24,26,28-31,34-38,40-52
+  s_20fc9dee587044::t_5e5f200b6f5752 25
+  s_20fc9dee587044::t_75418935007663 27,32-33,39
+src/main/java/com/boletopay/payment/application/port/SettlementStatus.java
+  s_20fc9dee587044::t_3671efa7b19511 1-3
+src/main/java/com/boletopay/payment/application/port/BeneficiarioRegistry.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,5-10
+  s_20fc9dee587044::t_8ee9bc41780090 3-4
+src/main/java/com/boletopay/payment/infrastructure/web/PaymentStatusResponse.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-17
+src/test/java/com/boletopay/support/FaultInjectingEventPublisher.java
+  s_20fc9dee587044::t_5e5f200b6f5752 1-49
+src/main/java/com/boletopay/payment/domain/boleto/ParsedBoleto.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-13
+src/main/java/com/boletopay/payment/application/port/SettlementUnreachableException.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-8
+src/main/java/com/boletopay/payment/domain/boleto/BoletoParser.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-99
+src/main/java/com/boletopay/payment/domain/saga/IdempotencyRepository.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-5,7,9-10,12,14
+  s_20fc9dee587044::t_a078394ee8a59b 6,8,11,13
+src/test/java/com/boletopay/payment/application/ReconciliationIT.java
+  s_20fc9dee587044::t_edf15111a713bb 41
+  s_20fc9dee587044::t_f550ec2aa38466 1-40,42-327
+src/main/java/com/boletopay/payment/domain/saga/Effect.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-9
+src/main/java/com/boletopay/payment/infrastructure/PaymentConfig.java
+  s_20fc9dee587044::t_0e6c8c5954b2e5 1-37
+src/main/java/com/boletopay/payment/application/port/CancelOutcome.java
+  s_20fc9dee587044::t_3671efa7b19511 1-3
+src/main/java/com/boletopay/payment/domain/boleto/BoletoType.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-3
+src/test/java/com/boletopay/payment/domain/boleto/DueDatesTest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-13
+src/test/java/com/boletopay/payment/infrastructure/scheduling/SchedulerIsolationIT.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-5,7-29,31-77
+  s_20fc9dee587044::t_edf15111a713bb 6,30
+src/main/java/com/boletopay/payment/infrastructure/scheduling/ReconciliationScheduler.java
+  s_20fc9dee587044::t_0e6c8c5954b2e5 1-27
+src/main/java/com/boletopay/payment/infrastructure/adapter/MockBeneficiarioRegistry.java
+  s_20fc9dee587044::t_8ee9bc41780090 3-4
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,5-22
+src/main/java/com/boletopay/payment/application/port/AccountDirectory.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-7
+src/main/java/com/boletopay/payment/infrastructure/web/ApiExceptionHandler.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,4-28,46-111
+  s_20fc9dee587044::t_8ff9aa2550b4a7 3,29-45
+src/main/java/com/boletopay/payment/infrastructure/messaging/ValidationCommandListener.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,4-12,14,16-17,19,21-39
+  s_20fc9dee587044::t_0e6c8c5954b2e5 3,13,15,18,20
+src/main/java/com/boletopay/payment/infrastructure/web/InquiryResponse.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,6-43
+  s_20fc9dee587044::t_8ff9aa2550b4a7 3-5
+src/main/java/com/boletopay/payment/domain/saga/Trigger.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-13
+src/main/java/com/boletopay/payment/infrastructure/web/PaymentAccepted.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-5
+src/main/java/com/boletopay/payment/domain/saga/Saga.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-20
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessReservationStatusQuery.java
+  s_20fc9dee587044::t_8ee9bc41780090 1-23
+src/main/java/com/boletopay/payment/infrastructure/web/PaymentRequest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-5
+src/test/java/com/boletopay/payment/infrastructure/web/PaymentApiIT.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-234
+src/test/java/com/boletopay/payment/application/SagaEndToEndIT.java
+  s_20fc9dee587044::t_edf15111a713bb 6-7
+  s_20fc9dee587044::t_f550ec2aa38466 1-5,8-113
+src/main/java/com/boletopay/payment/domain/saga/Transition.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-15
+src/main/java/com/boletopay/payment/infrastructure/web/ApiError.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-20
+src/test/java/com/boletopay/payment/domain/saga/TransitionTableTest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-70
+src/main/java/com/boletopay/payment/infrastructure/scheduling/SagaProperties.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-8
+src/main/java/com/boletopay/payment/application/StartPaymentCommand.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-4
+src/main/java/com/boletopay/payment/application/port/SettlementStatusGateway.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-9
+src/main/java/com/boletopay/payment/infrastructure/persistence/JdbcIdempotencyRepository.java
+  s_20fc9dee587044::t_f550ec2aa38466 1
+  s_20fc9dee587044::t_b79e80b2e155c2 2,4-12,14-17,19-22,24-30,32-37
+  s_20fc9dee587044::t_a078394ee8a59b 3,13,18,23,31
+src/main/java/com/boletopay/payment/domain/saga/TransitionTable.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-51
+src/main/java/com/boletopay/payment/application/ReconcileSettlements.java
+  s_20fc9dee587044::t_7235bdcb3c20da 3-5,10,17-18,20,22-24,27-28,31-32,36,43,73,82
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,6-9,11-16,19,21,25-26,29-30,33-35,37-42,44-72,74-81,83-90
+src/test/java/com/boletopay/support/BoletoTestFactory.java
+  s_20fc9dee587044::t_f550ec2aa38466 3
+src/main/java/com/boletopay/payment/domain/boleto/BoletoReason.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-8
+src/test/java/com/boletopay/payment/infrastructure/web/BoletoControllerTest.java
+  s_20fc9dee587044::t_edf15111a713bb 15-16
+  s_20fc9dee587044::t_f550ec2aa38466 1-13,17-29,31-168
+  s_20fc9dee587044::t_0db513af3ebdcf 14,30
+src/main/java/com/boletopay/payment/application/PaymentRejectedException.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-15
+src/test/java/com/boletopay/payment/domain/boleto/CheckDigitsTest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-78
+src/main/java/com/boletopay/payment/application/GetPaymentStatus.java
+  s_20fc9dee587044::t_7235bdcb3c20da 1-31
+src/main/java/com/boletopay/payment/application/SagaOrchestrator.java
+  s_20fc9dee587044::t_5d9bcd325d5490 4-11,13,18,28,31,41,45,49,54-55,60,66
+  s_20fc9dee587044::t_f550ec2aa38466 1-3,12,14-17,19-27,32-40,42-44,46-48,50-53,56-59,61-65,67-190
+  s_20fc9dee587044::t_6995b84b9f0ccd 29-30
+src/main/java/com/boletopay/payment/infrastructure/scheduling/ReconciliationProperties.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-13
+src/main/java/com/boletopay/payment/application/InquireBoleto.java
+  s_20fc9dee587044::t_7235bdcb3c20da 1-26
+src/main/java/com/boletopay/payment/infrastructure/persistence/JdbcSagaRepository.java
+  s_20fc9dee587044::t_b79e80b2e155c2 2,6-19,21-43,45-47,49-55,57-60,62-65,67-75,77-91,93-97,99-108,110-112,114-117
+  s_20fc9dee587044::t_a078394ee8a59b 3-5,20,44,48,56,61,66,76,92,98,109,113
+  s_20fc9dee587044::t_f550ec2aa38466 1
+src/main/java/com/boletopay/payment/domain/boleto/InvalidBoletoException.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-15
+src/main/java/com/boletopay/payment/application/StartPayment.java
+  s_20fc9dee587044::t_7235bdcb3c20da 1-55
+src/test/java/com/boletopay/payment/domain/boleto/DemoBoletosTest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-36
+src/test/java/com/boletopay/payment/infrastructure/web/PaymentRejectionMappingTest.java
+  s_20fc9dee587044::t_bd9295cf38f9ad 1-35
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessAccountDirectory.java
+  s_20fc9dee587044::t_8ee9bc41780090 1-21
+src/test/java/com/boletopay/payment/domain/boleto/BoletoParserTest.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-162
+src/main/java/com/boletopay/payment/domain/boleto/CheckDigits.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-46
+src/test/java/com/boletopay/payment/infrastructure/web/OpenApiIT.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-20
+src/main/java/com/boletopay/payment/application/PaymentRejection.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-10
+src/test/java/com/boletopay/support/TestClockConfig.java
+  s_20fc9dee587044::t_5e5f200b6f5752 4,23-27
+  s_20fc9dee587044::t_ca1404b2ec69a3 28
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessSettlementStatusGateway.java
+  s_20fc9dee587044::t_8ee9bc41780090 1-38
+src/main/java/com/boletopay/payment/domain/saga/SagaState.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-15
+src/main/java/com/boletopay/payment/application/port/ReservationStatusQuery.java
+  s_20fc9dee587044::t_7b99e8aaac6d05 1-10
+src/test/java/com/boletopay/payment/application/SagaFlowToSettlementIT.java
+  s_20fc9dee587044::t_edf15111a713bb 6-9
+  s_20fc9dee587044::t_f550ec2aa38466 1-5,10-138
+src/main/java/com/boletopay/payment/infrastructure/messaging/PaymentEventListener.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,4-31
+  s_20fc9dee587044::t_0e6c8c5954b2e5 3
+src/test/java/com/boletopay/support/IntegrationTest.java
+  s_20fc9dee587044::t_5e5f200b6f5752 49-51,59
+src/main/java/com/boletopay/payment/infrastructure/web/BoletoController.java
+  s_20fc9dee587044::t_f550ec2aa38466 1-2,4-14,16,19-27,30-31
+  s_20fc9dee587044::t_8ff9aa2550b4a7 3,15,17-18,28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62cd5780854a56d2e2a5f06337d846c0898a541f",
+  "prompts": {},
+  "sessions": {
+    "s_20fc9dee587044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b03ca1b-0c09-463d-804f-c08009ce64ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
