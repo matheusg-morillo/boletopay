@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,6 +55,8 @@ public class OutboxDispatcher {
     private final Clock clock;
     private final OutboxProperties props;
     private final AtomicBoolean paused = new AtomicBoolean(false);
+    // Held by the scheduled path for a whole cycle so pause() can wait for an in-flight one.
+    private final ReentrantLock scheduledCycle = new ReentrantLock();
 
     public OutboxDispatcher(
             NamedParameterJdbcTemplate jdbc,
@@ -68,8 +71,11 @@ public class OutboxDispatcher {
         this.props = props;
     }
 
+    /** Returns only after any scheduled cycle already in flight has finished. */
     public void pause() {
         paused.set(true);
+        scheduledCycle.lock();
+        scheduledCycle.unlock();
     }
 
     public void resume() {
@@ -81,13 +87,16 @@ public class OutboxDispatcher {
             fixedDelayString =
                     "#{T(org.springframework.boot.convert.DurationStyle).detectAndParse('${outbox.poll-interval:200ms}').toMillis()}")
     void poll() {
-        if (paused.get()) {
-            return;
-        }
+        scheduledCycle.lock();
         try {
+            if (paused.get()) {
+                return;
+            }
             dispatchOnce();
         } catch (DataAccessException | IllegalStateException e) {
             log.warn("Outbox dispatch cycle failed: {}", e.toString());
+        } finally {
+            scheduledCycle.unlock();
         }
     }
 

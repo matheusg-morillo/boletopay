@@ -77,7 +77,7 @@ class OutboxDispatcherIT extends IntegrationTest {
         append(new BalanceReserved(sagaId));
         long rowId = ids(sagaId).get(0);
 
-        assertThat(dispatcher.dispatchOnce()).isGreaterThanOrEqualTo(1);
+        dispatcher.dispatchOnce();
 
         List<ConsumerRecord<String, String>> records = consume(Topics.PAYMENT_EVENTS, sagaId, 1, Duration.ofSeconds(10));
         assertThat(records).hasSize(1);

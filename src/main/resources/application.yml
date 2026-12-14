@@ -11,6 +11,10 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         enable.idempotence: true
+        # Tied to outbox.send-timeout (5s): a blocked or lingering send must not outlive the dispatch cycle.
+        max.block.ms: 5000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
     consumer:
       group-id: boletopay
       auto-offset-reset: earliest
