@@ -2,6 +2,8 @@ package com.boletopay.support;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -28,6 +30,19 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected MutableClock clock;
+
+    @Autowired
+    private JdbcTemplate testJdbc;
+
+    protected String newAccount(long cents) {
+        String id = "ACC-" + UUID.randomUUID();
+        testJdbc.update("INSERT INTO account (id, balance_cents) VALUES (?, ?)", id, cents);
+        return id;
+    }
+
+    protected long balanceOf(String accountId) {
+        return testJdbc.queryForObject("SELECT balance_cents FROM account WHERE id = ?", Long.class, accountId);
+    }
 
     protected KafkaContainer kafka() {
         return KAFKA;
