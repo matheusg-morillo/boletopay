@@ -1,0 +1,23 @@
+pom.xml
+  s_efa386e4c98aac::t_5fea4fc1413ef2 22,113-119,123-125
+compose.yaml
+  s_efa386e4c98aac::t_5fea4fc1413ef2 9,13-15,17
+src/main/resources/application.yml
+  s_efa386e4c98aac::t_5fea4fc1413ef2 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66d57e4c049b0d65ee51824f84a40e1ac30a92ec",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
