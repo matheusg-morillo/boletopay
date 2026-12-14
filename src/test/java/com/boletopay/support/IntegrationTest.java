@@ -1,8 +1,11 @@
 package com.boletopay.support;
 
+import com.boletopay.outbox.OutboxDispatcher;
+import com.boletopay.participant.SettlementResilience;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +36,22 @@ public abstract class IntegrationTest {
 
     @Autowired
     private JdbcTemplate testJdbc;
+
+    @Autowired
+    protected FaultInjectingSettlementClient faults;
+
+    @Autowired
+    protected SettlementResilience resilience;
+
+    @Autowired
+    protected OutboxDispatcher dispatcher;
+
+    @BeforeEach
+    void resetSharedFaultState() {
+        resilience.circuitBreaker().reset();
+        faults.unreachable.set(false);
+        dispatcher.resume();
+    }
 
     protected String newAccount(long cents) {
         String id = "ACC-" + UUID.randomUUID();

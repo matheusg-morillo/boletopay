@@ -63,7 +63,7 @@ class SagaFlowToSettlementIT extends IntegrationTest {
         Saga saga = sagas.findById(id).orElseThrow();
         assertThat(saga.settlementKey()).isEqualTo("stl-" + id);
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id))
-                .isEqualTo("HELD");
+                .isIn("HELD", "CAPTURED"); // settlement now runs on, so capture may already have happened
         assertThat(balanceOf(acc)).isEqualTo(1_000_000 - 15_000);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'SettlePayment'",
