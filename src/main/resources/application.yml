@@ -23,6 +23,12 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       ack-mode: record
+  task:
+    scheduling:
+      # Outbox dispatcher and reconciliation each get a thread: a reconciliation batch stuck on a hanging
+      # settlement service must not stop outbox rows from being published.
+      pool:
+        size: 2
 
 management:
   endpoints:

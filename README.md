@@ -508,6 +508,8 @@ A `@Scheduled` job that resolves parked and stale sagas. One round:
    It locks the saga row and checks the expected state, so if a late Kafka
    event already resolved the saga in the meantime, the call is a no-op.
 
+The scheduler has two threads (`spring.task.scheduling.pool.size: 2`), so a reconciliation batch waiting on a hanging settlement service (up to 20 sagas, each with a 2s query and a 2s cancel) never delays the outbox dispatcher. `SchedulerIsolationIT` blocks a reconciliation query and checks that outbox rows are still published.
+
 The settlement service's contract has three operations, all addressed by
 our key K:
 

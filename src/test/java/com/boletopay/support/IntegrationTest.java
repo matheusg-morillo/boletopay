@@ -50,6 +50,8 @@ public abstract class IntegrationTest {
     void resetSharedFaultState() {
         resilience.circuitBreaker().reset();
         faults.unreachable.set(false);
+        faults.queryGates.values().forEach(java.util.concurrent.CountDownLatch::countDown);
+        faults.queryGates.clear();
         dispatcher.resume();
     }
 
