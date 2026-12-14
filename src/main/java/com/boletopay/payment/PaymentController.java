@@ -75,6 +75,9 @@ public class PaymentController {
         UUID id;
         try {
             id = UUID.fromString(workflowId);
+            if (!id.toString().equalsIgnoreCase(workflowId)) {
+                throw new IllegalArgumentException(workflowId);
+            }
         } catch (IllegalArgumentException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.INVALID_WORKFLOW_ID);
         }

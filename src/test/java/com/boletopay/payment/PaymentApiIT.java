@@ -28,6 +28,7 @@ import org.springframework.web.client.RestClient;
 class PaymentApiIT extends IntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.boletopay.boleto.BoletoParser parser;
 
     private final RestClient http = RestClient.builder()
             .baseUrl("http://localhost:" + PORT)
@@ -170,6 +171,9 @@ class PaymentApiIT extends IntegrationTest {
         Reply bad = status("not-a-uuid");
         assertThat(bad.status()).isEqualTo(400);
         assertThat(bad.body().get("reason").asText()).isEqualTo("INVALID_WORKFLOW_ID");
+        Reply lenient = status("1-1-1-1-1");
+        assertThat(lenient.status()).isEqualTo(400);
+        assertThat(lenient.body().get("reason").asText()).isEqualTo("INVALID_WORKFLOW_ID");
     }
 
     @Test
@@ -189,5 +193,31 @@ class PaymentApiIT extends IntegrationTest {
         Instant at = Instant.parse(first.get("at").asText());
         Instant deadline = Instant.parse(b.get("deadline").asText());
         assertThat(Duration.between(at, deadline)).isEqualTo(Duration.ofMinutes(30));
+    }
+
+    @Test
+    void blankBodyFieldReturns400InvalidRequestBody() {
+        Reply r = post(key(), DemoBoletos.HAPPY_150_00, " ");
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.body().get("reason").asText()).isEqualTo("INVALID_REQUEST_BODY");
+    }
+
+    @Test
+    void missingJsonBodyReturns400InvalidRequestBody() {
+        var res = http.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", key()).retrieve().toEntity(JsonNode.class);
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody().get("reason").asText()).isEqualTo("INVALID_REQUEST_BODY");
+    }
+
+    @Test
+    void linhaAndBarcodeOfSameBoletoReplayAsSameRequest() {
+        String key = key();
+        String acc = newAccount(100_000);
+        Reply first = post(key, DemoBoletos.HAPPY_150_00, acc);
+        Reply second = post(key, parser.parse(DemoBoletos.HAPPY_150_00).barcode(), acc);
+        assertThat(first.status()).isEqualTo(202);
+        assertThat(second.status()).isEqualTo(200);
+        assertThat(second.body().get("workflowId").asText()).isEqualTo(first.body().get("workflowId").asText());
     }
 }
