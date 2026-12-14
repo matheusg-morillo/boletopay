@@ -208,9 +208,13 @@ settlement call cannot delay validation or balance commands.
 
 Consumers commit their Kafka offset only **after** their database
 transaction commits. A crash between the two redelivers the message, which
-the idempotent consumers absorb (see section 9). A message that keeps failing to
-process (deserialisation error, bug) goes to `payment.dlq` after a bounded
-number of retries, and the saga stays visibly in its current state.
+the idempotent consumers absorb (see section 9). A message that cannot be
+decoded goes to `payment.dlq` at once. A transient database failure (Postgres
+down, connection or transaction cannot be obtained, query timeout) is retried
+in place with no time limit (500ms, x2, at most 10s apart), so the message is
+processed once Postgres is back. Any other processing failure (a bug) is
+retried the same way for 2 minutes and then goes to `payment.dlq`, and the
+saga stays visibly in its current state.
 
 ### Transactional outbox
 
@@ -234,9 +238,9 @@ outbox(id, saga_id, topic, payload, status, attempts, next_attempt_at, published
 | Failure | What happens | Who retries |
 |---|---|---|
 | The transaction itself fails (Postgres down, constraint violation) | Nothing commits: no state change, no outbox row | The caller. The API client retries with the same `Idempotency-Key`. A consumer leaves its offset uncommitted and Kafka redelivers. |
-| Row committed, publish fails (broker down, timeout) | Row stays unpublished | The dispatcher, on a later poll, with backoff |
+| Row committed, publish fails (broker down, timeout) | Row stays `PENDING`, however long the outage lasts | The dispatcher, on a later poll, with backoff capped at 60s |
 | Publish succeeded, crash before marking the row published | Row is published again | Nobody needs to. Consumers dedupe (idempotency layer 2) |
-| Row can never be published (serialisation error, oversized) | After N attempts the row is marked `FAILED` and logged at error level | A human. The saga stays visibly in its current state on the status endpoint. |
+| Row can never be published (serialisation error, oversized record, invalid topic) | After N attempts the row is marked `FAILED` and logged at error level | A human. The saga stays visibly in its current state on the status endpoint. |
 
 Dispatcher rules:
 
@@ -244,7 +248,11 @@ Dispatcher rules:
   The dispatcher waits for the broker ack (`send().get(timeout)`) before
   setting `published_at`. A row is never marked published on hope.
 - **Backoff.** A failed send increments `attempts` and pushes
-  `next_attempt_at` out exponentially, so a broker outage does not hot-loop.
+  `next_attempt_at` out exponentially (capped at 60s), so a broker outage
+  does not hot-loop. Only a non-retriable error (serialisation, record too
+  large, invalid topic) can make a row `FAILED`. A retriable one (broker
+  down, timeout) keeps the row `PENDING` past N attempts, logged at error
+  level, so a long outage delays sagas but never strands them.
 - **Per-saga ordering.** Rows are published in `id` order per saga. If one
   row of a saga fails, that saga's later rows wait. Other sagas keep
   flowing.
@@ -281,7 +289,7 @@ LIMIT 100;
    all broker acks, bounded by a 5s timeout.
 4. Per row: on ack, `status = 'PUBLISHED'` and `published_at = now()`. On
    failure, `attempts + 1` and `next_attempt_at = now() + backoff`, or
-   `status = 'FAILED'` after N attempts.
+   `status = 'FAILED'` after N attempts when the error is non-retriable.
 5. Commit, which also releases the advisory lock.
 
 Why it is shaped this way:
@@ -316,7 +324,7 @@ Production would delete them after a retention window.
 ---
 
 
-Defaults in the code: poll every 200ms, 5s send timeout, 100 rows per cycle, 10 attempts before a row becomes `FAILED`, advisory lock key `4242`.
+Defaults in the code: poll every 200ms, 5s send timeout, 100 rows per cycle, 10 attempts before a row with a non-retriable error becomes `FAILED`, advisory lock key `4242`.
 
 
 ## 5. The saga
@@ -1078,10 +1086,10 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spri
 | Layer | Covered by |
 |---|---|
 | End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `amount66RejectsAndReleases`, `amount77ParksWithoutCompensating`, `amount99RetriesAndReachesDone`), `SagaFlowToSettlementIT` |
-| Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `rolledBackTransactionPublishesNothing`) |
+| Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `retriableFailurePastMaxAttemptsStaysPending`, `rolledBackTransactionPublishesNothing`), `OutboxDispatcherTest` |
 | Retry and circuit breaker | `SettlementParticipantTest` (`transientFailureThenSuccessConfirms`, `openCircuitReportsUnknownWithoutCalling`) |
 | Mock settlement contract and magic values | `MockSettlementIT` |
-| Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest` |
+| Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest`, `KafkaConfigTest` (transient database failures retry without a time limit) |
 | Reservation lifecycle, insufficient funds | `BalanceParticipantIT`, `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
 | Status endpoint: history, deadline, attempts, resend count | `PaymentApiIT.statusShowsHistoryAndDeadline`, `ReconciliationIT.statusShowsAttemptsResendCountAndDeadline` |
 | No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |

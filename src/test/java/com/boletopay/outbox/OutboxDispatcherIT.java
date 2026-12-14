@@ -186,6 +186,26 @@ class OutboxDispatcherIT extends IntegrationTest {
         assertThat(attempts(sagaId, 0)).isEqualTo(props.maxAttempts());
     }
 
+    @Test
+    void retriableFailurePastMaxAttemptsStaysPending() {
+        DockerClient docker = DockerClientFactory.instance().client();
+        insertRaw(sagaId, Topics.PAYMENT_EVENTS, "PENDING", props.maxAttempts());
+
+        docker.pauseContainerCmd(kafka().getContainerId()).exec();
+        try {
+            dispatcher.dispatchOnce();
+
+            assertThat(statuses(sagaId)).containsExactly("PENDING");
+            assertThat(attempts(sagaId, 0)).isEqualTo(props.maxAttempts() + 1);
+            assertThat(nextAttemptAt(ids(sagaId).get(0)).toInstant()).isEqualTo(clock.instant().plusSeconds(60));
+        } finally {
+            docker.unpauseContainerCmd(kafka().getContainerId()).exec();
+        }
+
+        drain(sagaId);
+        assertThat(consume(Topics.PAYMENT_EVENTS, sagaId, 1)).isNotEmpty();
+    }
+
     // ---- helpers ----
 
     private List<ConsumerRecord<String, String>> distinctByEventId(List<ConsumerRecord<String, String>> records) {

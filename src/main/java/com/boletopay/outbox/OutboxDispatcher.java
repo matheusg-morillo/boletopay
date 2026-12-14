@@ -14,6 +14,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.InvalidTopicException;
+import org.apache.kafka.common.errors.RecordBatchTooLargeException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -185,10 +189,14 @@ public class OutboxDispatcher {
 
     private void markFailedAttempt(Row row, Instant now, Throwable failure) {
         int attempts = row.attempts() + 1;
-        boolean dead = attempts >= props.maxAttempts();
+        boolean retriable = isRetriable(failure);
+        boolean dead = !retriable && attempts >= props.maxAttempts();
         Instant next = now.plus(backoff(row.attempts()));
         if (dead) {
             log.error("Outbox row {} ({}) FAILED after {} attempts", row.id(), row.messageType(), attempts, failure);
+        } else if (retriable && attempts >= props.maxAttempts()) {
+            log.error("Outbox row {} ({}) still unpublished after {} attempts, retrying: {}",
+                    row.id(), row.messageType(), attempts, failure.toString());
         } else {
             log.warn("Outbox row {} ({}) send failed (attempt {}): {}", row.id(), row.messageType(), attempts, failure.toString());
         }
@@ -198,6 +206,22 @@ public class OutboxDispatcher {
                         .addValue("next", utc(next))
                         .addValue("status", dead ? "FAILED" : "PENDING")
                         .addValue("id", row.id()));
+    }
+
+    /**
+     * A failure that no retry can fix (the record cannot be serialised, is too large, or names an invalid topic).
+     * Everything else, such as a broker outage or a timeout, is retriable and never makes a row FAILED.
+     */
+    static boolean isRetriable(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof SerializationException
+                    || t instanceof RecordTooLargeException
+                    || t instanceof RecordBatchTooLargeException
+                    || t instanceof InvalidTopicException) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** min(1s * 2^attempts, 60s), where attempts is the count before this failure. */
