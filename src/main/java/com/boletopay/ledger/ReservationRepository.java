@@ -1,5 +1,8 @@
 package com.boletopay.ledger;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +17,29 @@ public class ReservationRepository {
 
     public ReservationRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public void insertHeld(UUID sagaId, String accountId, long amountCents, Instant now) {
+        OffsetDateTime at = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        jdbc.update("""
+                INSERT INTO reservation (id, saga_id, account_id, amount_cents, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'HELD', ?, ?)""",
+                UUID.randomUUID(), sagaId, accountId, amountCents, at, at);
+    }
+
+    /** HELD to CAPTURED. Returns true only when a row changed. */
+    public boolean capture(UUID sagaId, Instant now) {
+        return transition(sagaId, "CAPTURED", now);
+    }
+
+    /** HELD to RELEASED. Returns true only when a row changed. */
+    public boolean release(UUID sagaId, Instant now) {
+        return transition(sagaId, "RELEASED", now);
+    }
+
+    private boolean transition(UUID sagaId, String status, Instant now) {
+        return jdbc.update("UPDATE reservation SET status = ?, updated_at = ? WHERE saga_id = ? AND status = 'HELD'",
+                status, OffsetDateTime.ofInstant(now, ZoneOffset.UTC), sagaId) == 1;
     }
 
     public Optional<Reservation> findBySagaId(UUID sagaId) {

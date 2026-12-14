@@ -13,13 +13,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SagaOrchestrator {
+
+    private static final Logger log = LoggerFactory.getLogger(SagaOrchestrator.class);
 
     public record StartResult(UUID workflowId, boolean created) {}
 
@@ -55,6 +60,112 @@ public class SagaOrchestrator {
         sagas.recordTransition(id, null, SagaState.RECEIVED, "START", now);
         outbox.append(new SagaMessage.ValidateBarcode(id, boleto.barcode()));
         return new StartResult(id, true);
+    }
+
+    @Transactional
+    public void apply(UUID sagaId, Trigger trigger) {
+        Optional<Saga> locked = sagas.lockById(sagaId);
+        if (locked.isEmpty()) {
+            log.info("Ignoring {} for unknown saga {}", trigger, sagaId);
+            return;
+        }
+        Saga saga = locked.get();
+        Optional<Transition> next = TransitionTable.next(saga.state(), trigger);
+        if (next.isEmpty()) {
+            log.info("Ignoring illegal transition sagaId={} state={} trigger={}", sagaId, saga.state(), trigger);
+            return;
+        }
+        Transition t = next.get();
+        Instant now = now();
+        SagaState from = saga.state();
+        for (SagaState to : t.path()) {
+            sagas.recordTransition(sagaId, from, to, trigger.name(), now);
+            from = to;
+        }
+        SagaState to = from;
+        String key = saga.settlementKey();
+        int attempts = saga.attempts();
+        int resendCount = saga.resendCount();
+        Instant nextAttemptAt = saga.nextAttemptAt();
+        if (to == SagaState.SETTLEMENT_SENT && key == null) {
+            key = "stl-" + sagaId;
+        }
+        if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
+            resendCount++;
+        }
+        if (to == SagaState.SETTLEMENT_UNKNOWN) {
+            nextAttemptAt = now;
+            attempts = 0;
+        }
+        Saga updated = new Saga(sagaId, to, t.reason(), trigger.name(), saga.barcode(), saga.amountCents(),
+                saga.payerAccountId(), key, attempts, resendCount, nextAttemptAt, saga.deadlineAt(),
+                saga.createdAt(), now);
+        sagas.update(updated);
+        runEffect(updated, t.effect());
+    }
+
+    private void runEffect(Saga saga, Effect effect) {
+        if (effect == null) {
+            return;
+        }
+        UUID id = saga.id();
+        switch (effect) {
+            case VALIDATE_BARCODE -> outbox.append(new SagaMessage.ValidateBarcode(id, saga.barcode()));
+            case RESERVE_BALANCE ->
+                outbox.append(new SagaMessage.ReserveBalance(id, saga.payerAccountId(), saga.amountCents()));
+            case SETTLE_PAYMENT -> {
+                if (!outbox.hasUnsent(id, "SettlePayment")) {
+                    outbox.append(new SagaMessage.SettlePayment(id, saga.settlementKey(), saga.amountCents()));
+                }
+            }
+            case CAPTURE_RESERVATION -> outbox.append(new SagaMessage.CaptureReservation(id));
+            case RELEASE_RESERVATION -> outbox.append(new SagaMessage.ReleaseReservation(id));
+        }
+    }
+
+    @Transactional
+    public void handle(SagaMessage event) {
+        UUID id = event.sagaId();
+        switch (event) {
+            case SagaMessage.BarcodeValidated e -> apply(id, Trigger.BARCODE_VALIDATED);
+            case SagaMessage.BarcodeInvalid e -> apply(id, Trigger.BARCODE_INVALID);
+            case SagaMessage.BalanceReserved e -> apply(id, Trigger.BALANCE_RESERVED);
+            case SagaMessage.InsufficientFunds e -> apply(id, Trigger.INSUFFICIENT_FUNDS);
+            case SagaMessage.SettlementConfirmed e -> apply(id, Trigger.SETTLEMENT_CONFIRMED);
+            case SagaMessage.SettlementRejected e -> apply(id, Trigger.SETTLEMENT_REJECTED);
+            case SagaMessage.SettlementOutcomeUnknown e -> apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
+            case SagaMessage.ReservationCaptured e -> recordReservationOutcome(id, e);
+            case SagaMessage.ReservationReleased e -> recordReservationOutcome(id, e);
+            case SagaMessage.Command c -> log.info("Ignoring command {} on events topic", c.getClass().getSimpleName());
+        }
+    }
+
+    private void recordReservationOutcome(UUID sagaId, SagaMessage.Event event) {
+        Optional<Saga> saga = sagas.lockById(sagaId);
+        if (saga.isEmpty()) {
+            log.info("Ignoring {} for unknown saga {}", event.getClass().getSimpleName(), sagaId);
+            return;
+        }
+        SagaState state = saga.get().state();
+        sagas.recordTransition(sagaId, state, state, event.getClass().getSimpleName(), now());
+    }
+
+    @Transactional
+    public void recordInconclusive(UUID sagaId) {
+        Optional<Saga> locked = sagas.lockById(sagaId);
+        if (locked.isEmpty()) {
+            return;
+        }
+        Saga s = locked.get();
+        Instant now = now();
+        long backoffMillis = Math.min(5_000L * (1L << Math.min(s.attempts(), 20)), 300_000L);
+        sagas.update(new Saga(s.id(), s.state(), s.reason(), s.lastTrigger(), s.barcode(), s.amountCents(),
+                s.payerAccountId(), s.settlementKey(), s.attempts() + 1, s.resendCount(),
+                now.plusMillis(backoffMillis), s.deadlineAt(), s.createdAt(), now));
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private static String hash(String s) {

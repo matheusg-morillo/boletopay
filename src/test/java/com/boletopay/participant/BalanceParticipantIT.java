@@ -1,0 +1,108 @@
+package com.boletopay.participant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.boletopay.messaging.SagaMessage.CaptureReservation;
+import com.boletopay.messaging.SagaMessage.ReleaseReservation;
+import com.boletopay.messaging.SagaMessage.ReserveBalance;
+import com.boletopay.support.IntegrationTest;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class BalanceParticipantIT extends IntegrationTest {
+
+    @Autowired BalanceParticipant participant;
+    @Autowired JdbcTemplate jdbc;
+
+    private String status(UUID sagaId) {
+        return jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, sagaId);
+    }
+
+    private int emitted(UUID sagaId, String type) {
+        return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = ?",
+                Integer.class, sagaId, type);
+    }
+
+    @Test
+    void duplicateReserveHoldsFundsOnce() {
+        String acc = newAccount(100_000);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        assertThat(balanceOf(acc)).isEqualTo(85_000);
+        assertThat(status(id)).isEqualTo("HELD");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ?", Integer.class, id))
+                .isEqualTo(1);
+        assertThat(emitted(id, "BalanceReserved")).isEqualTo(2);
+    }
+
+    @Test
+    void captureTwiceIsNoOp() {
+        String acc = newAccount(100_000);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.capture(new CaptureReservation(id));
+        participant.capture(new CaptureReservation(id));
+        assertThat(status(id)).isEqualTo("CAPTURED");
+        assertThat(balanceOf(acc)).isEqualTo(85_000);
+        assertThat(emitted(id, "ReservationCaptured")).isEqualTo(1);
+    }
+
+    @Test
+    void releaseTwiceCreditsOnce() {
+        String acc = newAccount(100_000);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.release(new ReleaseReservation(id));
+        participant.release(new ReleaseReservation(id));
+        assertThat(status(id)).isEqualTo("RELEASED");
+        assertThat(balanceOf(acc)).isEqualTo(100_000);
+        assertThat(emitted(id, "ReservationReleased")).isEqualTo(1);
+    }
+
+    @Test
+    void capturedReservationCannotBeReleased() {
+        String acc = newAccount(100_000);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.capture(new CaptureReservation(id));
+        participant.release(new ReleaseReservation(id));
+        assertThat(status(id)).isEqualTo("CAPTURED");
+        assertThat(balanceOf(acc)).isEqualTo(85_000);
+        assertThat(emitted(id, "ReservationReleased")).isZero();
+    }
+
+    @Test
+    void releasedReservationCannotBeCaptured() {
+        String acc = newAccount(100_000);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        participant.release(new ReleaseReservation(id));
+        participant.capture(new CaptureReservation(id));
+        assertThat(status(id)).isEqualTo("RELEASED");
+        assertThat(balanceOf(acc)).isEqualTo(100_000);
+        assertThat(emitted(id, "ReservationCaptured")).isZero();
+    }
+
+    @Test
+    void insufficientFundsEmitsEventWithoutReservation() {
+        String acc = newAccount(100);
+        UUID id = UUID.randomUUID();
+        participant.reserve(new ReserveBalance(id, acc, 15_000));
+        assertThat(balanceOf(acc)).isEqualTo(100);
+        assertThat(emitted(id, "InsufficientFunds")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE saga_id = ?", Integer.class, id))
+                .isZero();
+    }
+
+    @Test
+    void releaseAndCaptureOfMissingReservationAreNoOps() {
+        UUID id = UUID.randomUUID();
+        participant.release(new ReleaseReservation(id));
+        participant.capture(new CaptureReservation(id));
+        assertThat(emitted(id, "ReservationReleased")).isZero();
+        assertThat(emitted(id, "ReservationCaptured")).isZero();
+    }
+}
