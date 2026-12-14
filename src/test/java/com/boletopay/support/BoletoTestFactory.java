@@ -1,6 +1,6 @@
 package com.boletopay.support;
 
-import com.boletopay.boleto.CheckDigits;
+import com.boletopay.payment.domain.boleto.CheckDigits;
 
 /** Builds structurally valid linhas for demo codes and mutations. Never DV proof: it uses the same CheckDigits. */
 public final class BoletoTestFactory {

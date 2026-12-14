@@ -46,6 +46,9 @@ public abstract class IntegrationTest {
     @Autowired
     protected OutboxDispatcher dispatcher;
 
+    @Autowired
+    protected FaultInjectingEventPublisher publisherFaults;
+
     @BeforeEach
     void resetSharedFaultState() {
         resilience.circuitBreaker().reset();
@@ -53,6 +56,7 @@ public abstract class IntegrationTest {
         faults.queryGates.values().forEach(java.util.concurrent.CountDownLatch::countDown);
         faults.queryGates.clear();
         dispatcher.resume();
+        publisherFaults.reset();
     }
 
     protected String newAccount(long cents) {
