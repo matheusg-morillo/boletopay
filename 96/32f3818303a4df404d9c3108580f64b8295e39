@@ -1,0 +1,51 @@
+src/main/java/com/boletopay/settlement/SettlementUnavailableException.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-12
+src/test/java/com/boletopay/support/FaultInjectingSettlementClient.java
+  s_20fc9dee587044::t_dc650ad9a8a09b 1-48
+src/test/java/com/boletopay/participant/SettlementParticipantTest.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-91
+src/main/java/com/boletopay/settlement/QueryResult.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-5
+src/test/java/com/boletopay/support/IntegrationTest.java
+  s_20fc9dee587044::t_dc650ad9a8a09b 3-4,8,40-54
+  s_20fc9dee587044::t_359f33dcb9a637 55
+src/test/java/com/boletopay/support/TestClockConfig.java
+  s_20fc9dee587044::t_dc650ad9a8a09b 3,16-20
+  s_20fc9dee587044::t_887354de4e0c37 21
+src/main/java/com/boletopay/settlement/CancelResult.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-5
+src/main/java/com/boletopay/participant/SettlementResilience.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-44
+src/main/java/com/boletopay/participant/SettlementParticipant.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-47
+src/main/java/com/boletopay/settlement/HttpSettlementClient.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-56
+src/main/java/com/boletopay/settlement/SettlementClient.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-9
+src/main/java/com/boletopay/settlement/SettleResult.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-5
+src/main/java/com/boletopay/participant/SettlementCommandListener.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-38
+src/main/java/com/boletopay/settlement/SettlementProperties.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-14
+src/test/java/com/boletopay/saga/SagaEndToEndIT.java
+  s_20fc9dee587044::t_43b3042e9341cb 1-109
+src/test/java/com/boletopay/saga/SagaFlowToSettlementIT.java
+  s_20fc9dee587044::t_180af727cbe656 66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9632f3818303a4df404d9c3108580f64b8295e39",
+  "prompts": {},
+  "sessions": {
+    "s_20fc9dee587044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b03ca1b-0c09-463d-804f-c08009ce64ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
