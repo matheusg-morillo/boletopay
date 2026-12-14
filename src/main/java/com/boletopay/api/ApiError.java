@@ -1,0 +1,11 @@
+package com.boletopay.api;
+
+public enum ApiError {
+    MISSING_IDEMPOTENCY_KEY,
+    IDEMPOTENCY_KEY_REUSED,
+    UNKNOWN_ACCOUNT,
+    ZERO_AMOUNT,
+    AMOUNT_NOT_MONETARY,
+    WORKFLOW_NOT_FOUND,
+    INVALID_WORKFLOW_ID
+}
