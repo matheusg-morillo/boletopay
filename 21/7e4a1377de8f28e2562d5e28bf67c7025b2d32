@@ -1,0 +1,29 @@
+src/main/java/com/boletopay/saga/TransitionTable.java
+  s_efa386e4c98aac::t_dc442db54bda19 1-51
+src/main/java/com/boletopay/saga/SagaState.java
+  s_efa386e4c98aac::t_dc442db54bda19 1-15
+src/main/java/com/boletopay/saga/Effect.java
+  s_efa386e4c98aac::t_dc442db54bda19 1-9
+src/main/java/com/boletopay/saga/Transition.java
+  s_efa386e4c98aac::t_dc442db54bda19 1-15
+src/main/java/com/boletopay/saga/Trigger.java
+  s_efa386e4c98aac::t_dc442db54bda19 1-13
+src/test/java/com/boletopay/saga/TransitionTableTest.java
+  s_efa386e4c98aac::t_bbdfedb440b647 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "217e4a1377de8f28e2562d5e28bf67c7025b2d32",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
