@@ -158,9 +158,10 @@ public class SagaOrchestrator {
         }
         Saga s = locked.get();
         Instant now = now();
-        long backoffMillis = Math.min(5_000L * (1L << Math.min(s.attempts(), 20)), 300_000L);
+        int attempts = s.attempts() + 1;
+        long backoffMillis = Math.min(5_000L * (1L << Math.min(attempts, 20)), 300_000L);
         sagas.update(new Saga(s.id(), s.state(), s.reason(), s.lastTrigger(), s.barcode(), s.amountCents(),
-                s.payerAccountId(), s.settlementKey(), s.attempts() + 1, s.resendCount(),
+                s.payerAccountId(), s.settlementKey(), attempts, s.resendCount(),
                 now.plusMillis(backoffMillis), s.deadlineAt(), s.createdAt(), now));
     }
 

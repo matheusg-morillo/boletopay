@@ -24,7 +24,7 @@ public class MessageCodec {
         try {
             return mapper.readValue(json, SagaMessage.class);
         } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException("Cannot decode message", e);
+            throw new UndecodableMessageException("Cannot decode message", e);
         }
     }
 }
