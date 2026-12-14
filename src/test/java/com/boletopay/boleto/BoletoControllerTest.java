@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(BoletoController.class)
-@Import({BoletoParser.class, MockBeneficiarioRegistry.class, ApiExceptionHandler.class, ClockConfig.class})
+@Import({BoletoControllerTest.HeaderProbeController.class, BoletoParser.class, MockBeneficiarioRegistry.class, ApiExceptionHandler.class, ClockConfig.class})
 class BoletoControllerTest {
 
     @Autowired MockMvc mvc;
@@ -91,6 +91,22 @@ class BoletoControllerTest {
     @Test void missingCodeReturns400() throws Exception {
         mvc.perform(get("/api/v1/boletos"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.reason").value("MISSING_PARAMETER"));
+    }
+
+    @Test void missingRequiredHeaderReturns400() throws Exception {
+        mvc.perform(get("/test/header"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.reason").value("MISSING_HEADER"));
+    }
+
+    @org.springframework.web.bind.annotation.RestController
+    static class HeaderProbeController {
+        @org.springframework.web.bind.annotation.GetMapping("/test/header")
+        String probe(@org.springframework.web.bind.annotation.RequestHeader("X-Probe") String h) {
+            return h;
+        }
     }
 }

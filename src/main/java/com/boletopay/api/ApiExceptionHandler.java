@@ -24,12 +24,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     ProblemDetail missingParameter(MissingServletRequestParameterException e) {
         return problem(HttpStatus.BAD_REQUEST, "Missing request parameter: " + e.getParameterName(),
-                "MISSING_PARAMETER");
+                ApiError.MISSING_PARAMETER.name());
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     ProblemDetail missingHeader(MissingRequestHeaderException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Missing request header: " + e.getHeaderName(), "MISSING_HEADER");
+        return problem(HttpStatus.BAD_REQUEST, "Missing request header: " + e.getHeaderName(), ApiError.MISSING_HEADER.name());
     }
 
     private static ProblemDetail problem(HttpStatus status, String detail, String reason) {
