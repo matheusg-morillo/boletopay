@@ -2,7 +2,7 @@
 
 ## 1. What this is
 
-A Java 21 / Spring Boot 3.3 backend that inquires Brazilian boletos and pays them through an orchestrated, event-driven saga over real Kafka, with Postgres as the single source of truth. It exposes three REST endpoints (inquiry, payment issuance, payment status), validates both boleto families (bank título and arrecadação) with their own check-digit rules, and writes every state change and the message it causes in one transaction (transactional outbox). Settlement, the beneficiário registry and the payer ledger are mocked, and section 6 draws the line between what is computed and what is mocked.
+A Java 21 / Spring Boot 3.3 backend that inquires Brazilian boletos and pays them through an orchestrated, event-driven saga over real Kafka, with Postgres as the single source of truth. It exposes three REST endpoints (inquiry, payment issuance, payment status), validates both boleto families (bank título and arrecadação) with their own check-digit rules, and writes every state change and the message it causes in one transaction (transactional outbox). Settlement, the beneficiário registry and the payer balance are mocked, and section 6 draws the line between what is computed and what is mocked.
 
 The design rests on one sentence:
 
@@ -120,6 +120,48 @@ Poll the status of the `.77` payment every second to watch it go `SETTLEMENT_SEN
 ## 4. Architecture
 
 Grey boxes are mocked. Both external systems are in-process fakes; their boundaries are real interfaces so the mocking is visible rather than assumed.
+
+### Bounded contexts
+
+The code is split into three bounded contexts plus a shared kernel and a mock provider. Each context has `domain`, `application` and `infrastructure` packages under `com.boletopay`. Domain holds rules with no framework types. Application holds use cases and the ports they need. Infrastructure holds the Spring, JDBC, Kafka and HTTP adapters.
+
+| Context | Owns (data) | Owns (behaviour) |
+|---|---|---|
+| `payment` | `saga`, `saga_transition`, idempotency keys | Boleto parsing, validation and inquiry. Saga orchestration and payment status. Reconciliation (`ReconcileSettlements`). |
+| `balance` | `account`, `reservation` | `ReserveBalance`, `CaptureReservation`, `ReleaseReservation`, `BalanceQueries`. |
+| `settlement` | None. The provider holds the state. | `SettlePayment` with retry and circuit breaker, `SettlementQueries`, the `SettlementProvider` port. |
+| `shared` | `outbox` | Message contracts (`SagaMessage`, `Topics`), the outbox, Kafka config, `Masking`. |
+
+`mockprovider` stands in for an external settlement bank. It belongs to no context, and nothing outside it depends on it. `HttpSettlementProvider` reaches it only over HTTP.
+
+One context as a package map:
+
+```text
+com.boletopay.payment
+├── domain
+│   ├── boleto            BoletoParser, CheckDigits, ParsedBoleto
+│   └── saga              Saga, SagaState, TransitionTable, SagaRepository
+├── application
+│   ├── StartPayment, InquireBoleto, GetPaymentStatus, ValidateBarcode
+│   ├── SagaOrchestrator, ReconcileSettlements
+│   └── port              AccountDirectory, ReservationStatusQuery,
+│                         SettlementStatusGateway, BeneficiarioRegistry
+└── infrastructure
+    ├── web               PaymentController, BoletoController
+    ├── messaging         PaymentEventListener, ValidationCommandListener
+    ├── persistence       JdbcSagaRepository, JdbcIdempotencyRepository
+    ├── scheduling        ReconciliationScheduler
+    └── adapter           InProcessAccountDirectory,
+                          InProcessReservationStatusQuery,
+                          InProcessSettlementStatusGateway,
+                          MockBeneficiarioRegistry
+```
+
+**Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`, `SettlementStatusGateway`). The `InProcess*` adapters in `payment/infrastructure/adapter` implement them by calling `balance.application.BalanceQueries` and `settlement.application.SettlementQueries`. `ArchitectureTest` enforces the rule. An adapter may use another context's application and domain types and never its infrastructure. Domain and application code never reference another context.
+
+**Consumer groups.** `payment.commands` is read by two groups, `payment-validation` and `balance`, each handling only its own message types (see the topology table). A dedicated `balance.commands` topic is the cleaner end state after a split. It is not built.
+
+**Path to separate services.** The system is deployed as one artifact today. Each context becomes a service by swapping the in-process adapters in `infrastructure/adapter` for HTTP clients, giving balance its own database and each service its own outbox. Ports, use cases and domain code stay as they are.
 
 ### C4 level 1: system context
 
@@ -338,11 +380,11 @@ An orchestrator with a persisted transition table. A single `SagaOrchestrator` o
 
 | Component | Does | Never does |
 |---|---|---|
-| **Orchestrator** | Owns the transition function. Writes saga state, transition history, the settlement key, and outbox rows (commands). | Calls external services. All its I/O is Postgres. |
-| **Validation Participant** | Re-validates the barcode, reports the result. | Touches saga state. |
-| **Balance Participant** | Reserves, captures and releases funds. | Touches saga state. |
-| **Settlement Participant** | Calls the settlement service with retry and circuit breaker, reports one of three outcomes. | Decides what an outcome means for the saga. |
-| **Reconciliation Job** | Resolves parked and stale sagas by asking settlement, then calls the orchestrator's transition function. | Writes saga state itself. |
+| **Orchestrator** (`SagaOrchestrator`) | Owns the transition function. Writes saga state, transition history, the settlement key, and outbox rows (commands). | Calls external services. All its I/O is Postgres. |
+| **Validation Participant** (`ValidateBarcode`) | Re-validates the barcode, reports the result. | Touches saga state. |
+| **Balance Participant** (`ReserveBalance`, `CaptureReservation`, `ReleaseReservation`) | Reserves, captures and releases funds. | Touches saga state. |
+| **Settlement Participant** (`SettlePayment`, using the `SettlementProvider` port) | Calls the settlement service with retry and circuit breaker, reports one of three outcomes. | Decides what an outcome means for the saga. |
+| **Reconciliation Job** (`ReconcileSettlements`, triggered by `ReconciliationScheduler`) | Resolves parked and stale sagas by asking settlement, then calls the orchestrator's transition function. | Writes saga state itself. |
 | **Outbox Dispatcher** | Publishes committed outbox rows to Kafka. | Knows anything about sagas. |
 
 The REST API starts a saga by calling the orchestrator's `start` function
@@ -389,7 +431,7 @@ not an error state. It is an honest one.
 command, in one transaction. Delivery of that command is guaranteed by the
 outbox and the balance participant applies it idempotently, so the
 reservation always reaches its matching end state. Capture and release are
-bookkeeping on our own ledger and have no business failure mode. The status
+bookkeeping on our own balance tables and have no business failure mode. The status
 endpoint reports the reservation state alongside the saga state.
 
 ### Transitions
@@ -888,7 +930,7 @@ The brief asks for this boundary to be surfaced, so it is stated here as a contr
 | Datum | Why it cannot be computed | How it is mocked |
 |---|---|---|
 | **Beneficiário** (name/document) | Not encoded in the barcode. Requires a bank registry (CIP/SPB) lookup. | Deterministic pseudo-data derived from the bank code, so repeated calls are stable |
-| **Payer balance** | No real account exists | DB ledger seeded at startup |
+| **Payer balance** | No real account exists | DB account and reservation tables seeded at startup |
 | **Settlement outcome** | No real settlement network | Mock settlement service (`MockSettlementController` and `MockSettlementStore`) driven by magic values (section 3) |
 
 ### Deliberately absent
@@ -906,13 +948,13 @@ The brief asks for this boundary to be surfaced, so it is stated here as a contr
 
 ## 7. Mocked services, their contracts and what we assumed
 
-Three things are mocked: the settlement service, the beneficiário registry and the payer ledger. Each subsection says why, gives the contract, and lists what the code assumes about the real system.
+Three things are mocked: the settlement service, the beneficiário registry and the payer balance. Each subsection says why, gives the contract, and lists what the code assumes about the real system.
 
 ### Settlement service
 
 **Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service inside the same app, mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in Postgres (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins.
 
-**Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The client (`HttpSettlementClient`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 5xx or a body without `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. An HTTP 200 with `REJECTED` is a business answer: it is never retried.
+**Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The provider adapter (`HttpSettlementProvider`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 5xx or a body without `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. An HTTP 200 with `REJECTED` is a business answer: it is never retried.
 
 | Operation | Request | Response | Meaning |
 |---|---|---|---|
@@ -959,11 +1001,11 @@ The inquiry response marks the result with `"source": "MOCKED"` and masks the do
 
 **Assumptions.** In reality this is a CIP/SPB lookup. The mock returns deterministic pseudo-data derived from the bank code (bank título) or the segment (arrecadação), so repeated calls are stable and none of it is real. The failure modes of a real registry (unavailable, boleto not registered) are not modelled.
 
-### Payer ledger
+### Payer balance
 
-**Why it is mocked.** No real account system exists. The ledger is two Postgres tables, `account` and `reservation`, seeded by Flyway with `ACC-001` and `ACC-002`.
+**Why it is mocked.** No real account system exists. The balance context owns two Postgres tables, `account` and `reservation`, seeded by Flyway with `ACC-001` and `ACC-002`.
 
-**Contract.** Reserve, capture and release per saga, applied by the Balance Participant:
+**Contract.** Reserve, capture and release per saga, applied by the balance context (`ReserveBalance`, `CaptureReservation`, `ReleaseReservation`):
 
 | Operation | Effect |
 |---|---|
@@ -1075,17 +1117,26 @@ Barcodes are logged only as `****{last4}`, through one masking utility (`Masking
 
 Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spring context. No test uses `Thread.sleep` in an assertion: they wait with Awaitility, and time is moved through an injected `MutableClock`. Failure injection (settlement unreachable, dispatcher paused) is a runtime toggle on a bean.
 
+### Architecture and use-case tests
+
+| Test | What it checks |
+|---|---|
+| `ArchitectureTest` | Domain packages use no framework or driver types (Spring, Kafka, Jackson, Jakarta, Resilience4j, JDBC). Application packages use no adapter technology (Spring web, JDBC and Kafka, Jackson, Resilience4j) and never reference an `infrastructure` package. Contexts meet only through `infrastructure/adapter`, and never through another context's infrastructure. No class lives outside the context packages. Nothing outside `mockprovider` depends on it. No cycles between contexts. |
+| `StartPaymentTest` | `StartPayment` runs against in-memory fakes with no Spring context: an unknown account is rejected before any saga exists, a replay with the same body returns the original workflow, reuse with a different body is rejected, a reference-quantity boleto is rejected. |
+| `StartPaymentIT` | The saga row and the outbox row commit in one transaction (`sagaAndOutboxCommitTogether`). |
+| `PaymentRejectionMappingTest` | Every `PaymentRejection` maps to the original HTTP status and reason. |
+
 ### Required cases
 
 | # | Required case | Covered by |
 |---|---|---|
 | 1 | Valid and invalid barcodes, both families, including DV off by one | `BoletoParserTest` (`realBankTitulosParseToSourceValues`, `realArrecadacaoMod10AndMod11Parse`, `rejectsEachFieldDvOffByOne`, `rejectsGeneralDvOffByOne`, `rejectsEachArrecadacaoBlockDvOffByOne`, `rejectsArrecadacaoGeneralDvOffByOne`), `CheckDigitsTest`, `DueDatesTest`, `BoletoControllerTest`, `PaymentApiIT.invalidBoletoReturns422WithReason` |
 | 2 | Every legal transition, and rejection of every illegal one | `TransitionTableTest` (`legalTransition`, `everyOtherPairIsIllegal`, `terminalStatesAbsorbEverything`), `SagaFlowToSettlementIT.lateEventOnTerminalSagaIsNoOp` |
-| 3 | Compensation fires on rejection and does not fire on timeout | `SagaEndToEndIT.amount66RejectsAndReleases`, `SagaEndToEndIT.amount77ParksWithoutCompensating`, `TransitionTableTest.timeoutNeverCompensates`, `SettlementParticipantTest` (`rejectionIsNotRetried`, `timeoutsRetryThreeTimesThenReportUnknown`) |
+| 3 | Compensation fires on rejection and does not fire on timeout | `SagaEndToEndIT.amount66RejectsAndReleases`, `SagaEndToEndIT.amount77ParksWithoutCompensating`, `TransitionTableTest.timeoutNeverCompensates`, `SettlePaymentTest` (`rejectionIsNotRetried`, `timeoutsRetryThreeTimesThenReportUnknown`) |
 | 4 | Concurrent duplicate idempotency keys give one saga | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga`, `replaySameKeySameBodyReturns200SameWorkflow`, `replaySameKeyDifferentBodyReturns409` |
 | 5 | Parked saga reconciles to `DONE`, to `REJECTED`, and stays parked on `IN_FLIGHT` | `ReconciliationIT` (`parked77ReconcilesToDoneAndCaptures`, `queryRejectedMovesToRejectedAndReleases`, `inFlightStaysParkedWithBackoff`, `staleSettlementSentIsSwept`) |
-| 6 | Double compensation does not double-credit | `BalanceParticipantIT` (`releaseTwiceCreditsOnce`, `captureTwiceIsNoOp`, `capturedReservationCannotBeReleased`, `releasedReservationCannotBeCaptured`), `ReconciliationIT.doubleCompensationDoesNotDoubleCredit` |
-| 7 | Duplicate `ReserveBalance` and `SettlePayment` hold funds and settle once | `BalanceParticipantIT.duplicateReserveHoldsFundsOnce`, `MockSettlementIT.defaultSettlesAndDedupesOnKey` |
+| 6 | Double compensation does not double-credit | `BalanceIT` (`releaseTwiceCreditsOnce`, `captureTwiceIsNoOp`, `capturedReservationCannotBeReleased`, `releasedReservationCannotBeCaptured`), `ReconciliationIT.doubleCompensationDoesNotDoubleCredit` |
+| 7 | Duplicate `ReserveBalance` and `SettlePayment` hold funds and settle once | `BalanceIT.duplicateReserveHoldsFundsOnce`, `MockSettlementIT.defaultSettlesAndDedupesOnKey` |
 | 8 | `NEVER_SEEN` before the deadline resends with the same key and reaches `DONE`. A late copy of the original request settles nothing twice | `ReconciliationIT` (`amount88NeverSeenResendsSameKeyAndReachesDone`, `resendSkippedWhileSettlePaymentStillUnsent`), `MockSettlementIT` (`amount88DropsUntilQueried`, `defaultSettlesAndDedupesOnKey`) |
 | 9 | Past the deadline, `NEVER_SEEN`, `cancel`, `REJECTED` with release, and a delayed `settle(K)` is rejected | `ReconciliationIT` (`pastDeadlineNeverSeenCancelsAndReleases`, `delayedSettleAfterCancelIsRejectedAndSagaStaysRejected`), `MockSettlementIT.cancelOfUnknownKeyFencesLaterSettle` |
 | 10 | Past the deadline with settlement unreachable, the saga stays parked and funds stay held | `ReconciliationIT.pastDeadlineUnreachableStaysParkedWithFundsHeld` |
@@ -1096,10 +1147,10 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spri
 |---|---|
 | End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `amount66RejectsAndReleases`, `amount77ParksWithoutCompensating`, `amount99RetriesAndReachesDone`), `SagaFlowToSettlementIT` |
 | Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `retriableFailurePastMaxAttemptsStaysPending`, `rolledBackTransactionPublishesNothing`), `OutboxDispatcherTest` |
-| Retry and circuit breaker | `SettlementParticipantTest` (`transientFailureThenSuccessConfirms`, `openCircuitReportsUnknownWithoutCalling`) |
+| Retry and circuit breaker | `SettlePaymentTest` (`transientFailureThenSuccessConfirms`, `openCircuitReportsUnknownWithoutCalling`) |
 | Mock settlement contract and magic values | `MockSettlementIT` |
 | Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest`, `KafkaConfigTest` (transient database failures retry without a time limit) |
-| Reservation lifecycle, insufficient funds | `BalanceParticipantIT`, `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
+| Reservation lifecycle, insufficient funds | `BalanceIT`, `BalanceCommandListenerIT` (`ignoresValidationCommands`, `reservesExactlyOnceAcrossGroups`), `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
 | Status endpoint: history, deadline, attempts, resend count | `PaymentApiIT.statusShowsHistoryAndDeadline`, `ReconciliationIT.statusShowsAttemptsResendCountAndDeadline` |
 | No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |
 | OpenAPI | `OpenApiIT.documentsTheThreeEndpoints` |
@@ -1114,7 +1165,7 @@ The give-up deadline (30 minutes) is not reachable in a live demo, so cases 9 an
 **Non-goals** (this is an interview exercise):
 
 - Authentication, authorization, multi-tenancy.
-- A real banking integration, or a real ledger with double-entry accounting.
+- A real banking integration, or a real account system with double-entry accounting.
 - A UI of any kind.
 - Horizontal-scale tuning, partition-count optimisation, Kafka operations.
 - Production-grade secret management. The compose file uses fixed local credentials.
