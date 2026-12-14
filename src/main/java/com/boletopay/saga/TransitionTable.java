@@ -1,0 +1,51 @@
+package com.boletopay.saga;
+
+import static com.boletopay.saga.Effect.CAPTURE_RESERVATION;
+import static com.boletopay.saga.Effect.RELEASE_RESERVATION;
+import static com.boletopay.saga.Effect.RESERVE_BALANCE;
+import static com.boletopay.saga.Effect.SETTLE_PAYMENT;
+import static com.boletopay.saga.SagaState.DONE;
+import static com.boletopay.saga.SagaState.REJECTED;
+import static com.boletopay.saga.SagaState.RESERVED_BALANCE;
+import static com.boletopay.saga.SagaState.RECEIVED;
+import static com.boletopay.saga.SagaState.SETTLEMENT_SENT;
+import static com.boletopay.saga.SagaState.SETTLEMENT_UNKNOWN;
+import static com.boletopay.saga.SagaState.VALIDATED;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class TransitionTable {
+
+    private static final Map<SagaState, Map<Trigger, Transition>> TABLE = new EnumMap<>(SagaState.class);
+
+    static {
+        put(RECEIVED, Trigger.BARCODE_VALIDATED, List.of(VALIDATED), RESERVE_BALANCE, null);
+        put(RECEIVED, Trigger.BARCODE_INVALID, List.of(REJECTED), null, "INVALID_BARCODE");
+
+        put(VALIDATED, Trigger.BALANCE_RESERVED, List.of(RESERVED_BALANCE, SETTLEMENT_SENT), SETTLE_PAYMENT, null);
+        put(VALIDATED, Trigger.INSUFFICIENT_FUNDS, List.of(REJECTED), null, "INSUFFICIENT_FUNDS");
+
+        for (SagaState from : List.of(SETTLEMENT_SENT, SETTLEMENT_UNKNOWN)) {
+            put(from, Trigger.SETTLEMENT_CONFIRMED, List.of(DONE), CAPTURE_RESERVATION, null);
+            put(from, Trigger.SETTLEMENT_REJECTED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_REJECTED");
+            put(from, Trigger.SETTLEMENT_NOT_SEEN, List.of(SETTLEMENT_SENT), SETTLE_PAYMENT, null);
+            put(from, Trigger.SETTLEMENT_CANCELLED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_ABANDONED");
+        }
+        put(SETTLEMENT_SENT, Trigger.SETTLEMENT_OUTCOME_UNKNOWN, List.of(SETTLEMENT_UNKNOWN), null, null);
+    }
+
+    private TransitionTable() {
+    }
+
+    public static Optional<Transition> next(SagaState from, Trigger trigger) {
+        return Optional.ofNullable(TABLE.getOrDefault(from, Map.of()).get(trigger));
+    }
+
+    private static void put(SagaState from, Trigger trigger, List<SagaState> path, Effect effect, String reason) {
+        TABLE.computeIfAbsent(from, s -> new EnumMap<>(Trigger.class))
+             .put(trigger, new Transition(path, effect, reason));
+    }
+}
