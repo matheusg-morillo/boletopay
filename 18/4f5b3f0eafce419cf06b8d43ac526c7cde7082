@@ -1,0 +1,25 @@
+Dockerfile
+  s_20fc9dee587044::t_86c200c4ec3403 1-14
+.dockerignore
+  s_20fc9dee587044::t_86c200c4ec3403 1-4
+compose.yaml
+  s_20fc9dee587044::t_86c200c4ec3403 27-41
+smoke.sh
+  s_20fc9dee587044::t_86c200c4ec3403 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "184f5b3f0eafce419cf06b8d43ac526c7cde7082",
+  "prompts": {},
+  "sessions": {
+    "s_20fc9dee587044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b03ca1b-0c09-463d-804f-c08009ce64ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
