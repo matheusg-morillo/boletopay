@@ -1,0 +1,27 @@
+src/test/java/com/boletopay/settlement/mock/MockSettlementIT.java
+  s_efa386e4c98aac::t_e1ac24d7424acd 1-131
+src/main/java/com/boletopay/settlement/mock/MockSettlementController.java
+  s_efa386e4c98aac::t_4197438ad49bc6 1-50
+src/main/java/com/boletopay/settlement/mock/MockSettlementProperties.java
+  s_efa386e4c98aac::t_4197438ad49bc6 1-8
+src/main/java/com/boletopay/settlement/mock/MockSettlementStore.java
+  s_efa386e4c98aac::t_4197438ad49bc6 1-87
+src/main/resources/db/migration/V3__mock_settlement.sql
+  s_efa386e4c98aac::t_4197438ad49bc6 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "438da98734f0b1f2332cb31d9860b100a390f1f8",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
