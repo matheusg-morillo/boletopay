@@ -882,7 +882,7 @@ The brief asks for this boundary to be surfaced, so it is stated here as a contr
 
 | Datum | Why |
 |---|---|
-| **Due date for arrecadação** | Arrecadação barcodes genuinely do not carry one. Returned as `null` with `dueDateAvailable: false` and an explicit reason, rather than inventing a plausible date. |
+| **Due date for arrecadação** | Arrecadação barcodes genuinely do not carry one. Returned as `dueDate: {"value": null, "source": "NOT_AVAILABLE", "reason": ...}` with an explicit reason, rather than inventing a plausible date. |
 
 > **Design note.** Returning `null` with a reason instead of a fabricated
 > date is a deliberate choice. A fabricated date is indistinguishable from a
