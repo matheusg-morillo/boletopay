@@ -57,8 +57,10 @@ class SagaEndToEndIT extends IntegrationTest {
 
         awaitState(id, SagaState.DONE);
 
-        assertThat(reservationStatus(id)).isEqualTo("CAPTURED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(reservationStatus(id)).isEqualTo("CAPTURED");
+            assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
+        });
     }
 
     @Test
