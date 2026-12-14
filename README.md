@@ -1017,6 +1017,12 @@ Payment issuance and the other endpoints can additionally return these errors (`
 | `MISSING_PARAMETER` | 400 | A required query parameter is missing (for example `code`) |
 | `MISSING_HEADER` | 400 | A required header other than the idempotency key is missing |
 | `INVALID_REQUEST_BODY` | 400 | Body is missing, unreadable or has a blank field |
+| `INVALID_REQUEST` | 400 (or the framework's 4xx) | Any other malformed request, for example a parameter of the wrong type |
+| `NOT_FOUND` | 404 | No endpoint at that path |
+| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported by the endpoint. The `Allow` header lists the supported ones. |
+| `NOT_ACCEPTABLE` | 406 | The `Accept` header asks for a representation the endpoint cannot produce |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Request body with a `Content-Type` the endpoint does not accept |
+| `INTERNAL_ERROR` | 500 | Unexpected server error. The body carries no exception message or stack trace; the details go to the log. |
 
 A saga can also end `REJECTED` with one of these reasons: `INVALID_BARCODE`, `INSUFFICIENT_FUNDS`, `SETTLEMENT_REJECTED`, `SETTLEMENT_ABANDONED`.
 

@@ -3,7 +3,10 @@ package com.boletopay.boleto;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(BoletoController.class)
@@ -102,11 +106,60 @@ class BoletoControllerTest {
                 .andExpect(jsonPath("$.reason").value("MISSING_HEADER"));
     }
 
+    @Test void wrongMethodReturns405WithReason() throws Exception {
+        mvc.perform(delete("/api/v1/boletos").param("code", DemoBoletos.HAPPY_150_00))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", containsString("GET")))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.reason").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test void unsupportedMediaTypeReturns415WithReason() throws Exception {
+        mvc.perform(post("/test/json").contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(415))
+                .andExpect(jsonPath("$.reason").value("UNSUPPORTED_MEDIA_TYPE"));
+    }
+
+    @Test void notAcceptableReturns406WithReason() throws Exception {
+        mvc.perform(get("/api/v1/boletos").param("code", DemoBoletos.HAPPY_150_00).accept(MediaType.IMAGE_PNG))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.reason").value("NOT_ACCEPTABLE"));
+    }
+
+    @Test void unexpectedExceptionReturns500WithoutInternals() throws Exception {
+        mvc.perform(get("/test/boom"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.reason").value("INTERNAL_ERROR"))
+                .andExpect(content().string(not(containsString("secret-internal-detail"))))
+                .andExpect(content().string(not(containsString("IllegalStateException"))));
+    }
+
+    @Test void unknownPathStays404WithReason() throws Exception {
+        mvc.perform(get("/api/v1/nothing-here"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.reason").value("NOT_FOUND"));
+    }
+
     @org.springframework.web.bind.annotation.RestController
     static class HeaderProbeController {
         @org.springframework.web.bind.annotation.GetMapping("/test/header")
         String probe(@org.springframework.web.bind.annotation.RequestHeader("X-Probe") String h) {
             return h;
+        }
+
+        @org.springframework.web.bind.annotation.GetMapping("/test/boom")
+        String boom() {
+            throw new IllegalStateException("secret-internal-detail");
+        }
+
+        @org.springframework.web.bind.annotation.PostMapping(value = "/test/json", consumes = MediaType.APPLICATION_JSON_VALUE)
+        String json(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> body) {
+            return "ok";
         }
     }
 }
