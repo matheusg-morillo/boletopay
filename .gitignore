@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+.mmdcheck/
+npmcache/
+node_modules/
+.superpowers/
