@@ -25,10 +25,12 @@ class DemoBoletosTest {
         assertThat(DemoBoletos.ARRECADACAO_89_90.charAt(2)).isEqualTo('6');
     }
 
-    @Test void bankDemoCodesAreDueAtEndOf2026() {
+    BoletoParser clockedParser = new BoletoParser(Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC));
+
+    @Test void bankDemoCodesAreDueAtEndOf2030() {
         for (String linha : new String[] {DemoBoletos.HAPPY_150_00, DemoBoletos.REJECT_150_66,
                 DemoBoletos.PARK_150_77, DemoBoletos.RESEND_150_88, DemoBoletos.RETRY_150_99}) {
-            assertThat(parser.parse(linha).dueDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+            assertThat(clockedParser.parse(linha).dueDate()).isEqualTo(LocalDate.of(2030, 12, 31));
         }
     }
 }
