@@ -1,0 +1,1110 @@
+# Boleto Payment Saga
+
+## 1. What this is
+
+A Java 21 / Spring Boot 3.3 backend that inquires Brazilian boletos and pays them through an orchestrated, event-driven saga over real Kafka, with Postgres as the single source of truth. It exposes three REST endpoints (inquiry, payment issuance, payment status), validates both boleto families (bank título and arrecadação) with their own check-digit rules, and writes every state change and the message it causes in one transaction (transactional outbox). Settlement, the beneficiário registry and the payer ledger are mocked, and section 6 draws the line between what is computed and what is mocked.
+
+The design rests on one sentence:
+
+> A settlement call that times out is **not** a settlement that failed.
+> Treating it as failure causes premature compensation, which in a payments
+> system means releasing money that was in fact already captured.
+
+When settlement times out, the saga does not compensate. It parks in `SETTLEMENT_UNKNOWN`, keeps the funds held, and a reconciliation job asks settlement what happened to the payment key. Only a business rejection, or a successful `cancel` after the give-up deadline, releases the funds.
+
+Contents: [Run it](#2-run-it), [Demo boletos](#3-demo-boletos), [Architecture](#4-architecture), [The saga](#5-the-saga), [Computed vs mocked](#6-computed-vs-mocked), [Mocked services](#7-mocked-services-their-contracts-and-what-we-assumed), [Boleto validation](#8-boleto-validation), [Idempotency](#9-idempotency), [Testing](#10-testing), [Not built](#11-not-built).
+
+
+## 2. Run it
+
+Requirements: Docker Engine with Compose v2. No Java or Maven is needed on the host: the image is built by a multi-stage Dockerfile that uses the committed Maven wrapper.
+
+```bash
+docker compose up --build      # Kafka (KRaft) + Postgres + app
+./smoke.sh                     # guided tour, needs only curl, grep, sed
+```
+
+Compose uses healthchecks with `depends_on: service_healthy`, so the app starts only after Kafka and Postgres are ready. The four topics (`payment.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the app at startup. Flyway creates the schema and seeds the accounts.
+
+| URL | What |
+|---|---|
+| http://localhost:8080/swagger-ui/index.html | Swagger UI (`/swagger-ui.html` redirects there) |
+| http://localhost:8080/api/v1/boletos?code=... | Inquiry |
+| http://localhost:8080/actuator/health | Health |
+
+Postgres is published on `localhost:5432` (user, password and database `boletopay`) and Kafka on `localhost:29092`, in case you want to look inside while a saga runs.
+
+**Seeded accounts** (the only accounts that exist; the payer account is part of the payment request):
+
+| Account | Balance |
+|---|---|
+| `ACC-001` | R$ 1,000,000.00 |
+| `ACC-002` | R$ 100.00 |
+
+Paying the R$ 150.00 demo boleto from `ACC-002` produces `REJECTED` with reason `INSUFFICIENT_FUNDS`.
+
+**`./smoke.sh`** walks the whole demo and exits non-zero if any step does not behave as documented:
+
+1. Inquiry of the happy-path boleto.
+2. Payment that reaches `DONE`.
+3. Payment of the `.66` boleto: `REJECTED`.
+4. Payment of the `.77` boleto: settlement hangs, the saga parks in `SETTLEMENT_UNKNOWN`, and reconciliation moves it to `DONE` roughly 13 to 15 seconds after the `POST`.
+5. Payment of the `.88` boleto: the saga parks, reconciliation queries settlement (`NEVER_SEEN`), resends the same settlement key and reaches `DONE`. The script asserts `resendCount >= 1` and `SETTLEMENT_UNKNOWN` in the history. The resend count can be above 1, because the circuit breaker may still be open from the retries of the preceding `.77` payment, so the first resend can fail fast and be reconciled again.
+6. Replay of step 2 with the same `Idempotency-Key`: same `workflowId`, no second saga.
+
+**Tests.** `./mvnw verify` runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe). The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. All integration tests share one Spring context, one database and one broker; each test creates its own account.
+
+
+## 3. Demo boletos
+
+Failure paths are invisible unless they can be triggered on demand. The **amount in centavos**, genuinely parsed from the barcode, selects the behaviour of the mock settlement service. The barcode stays fully valid and its check digits still pass. The magic value is read only by the mock settlement service (`MockSettlementStore`); no production path branches on it.
+
+These boletos are demo data generated for this project (bank 341, due 2030-12-31, see section 8 for the real-sample fixtures used to verify the validator). The `payerAccountId` is `ACC-001` below.
+
+| Name | Code | Amount | Mock behaviour | Expected final state |
+|---|---|---|---|---|
+| `HAPPY_150_00` | `34190000090000000000000000000000931380000015000` | R$ 150.00 | Settles immediately | `DONE`, reservation `CAPTURED` |
+| `REJECT_150_66` | `34190000090000000000000000000000131380000015066` | R$ 150.66 | Business rejection (`.66`) | `REJECTED` (`SETTLEMENT_REJECTED`), reservation `RELEASED` |
+| `PARK_150_77` | `34190000090000000000000000000000431380000015077` | R$ 150.77 | Hangs past the timeout, settles internally (`.77`) | `SETTLEMENT_UNKNOWN`, then `DONE` through reconciliation (about 13 to 15 s) |
+| `RESEND_150_88` | `34190000090000000000000000000000831380000015088` | R$ 150.88 | Every `settle(K)` hangs and is dropped without registering K, until reconciliation has queried K once. After that, `settle(K)` settles normally (`.88`) | `SETTLEMENT_UNKNOWN`, then `NEVER_SEEN`, resend with the same key, `DONE` |
+| `RETRY_150_99` | `34190000090000000000000000000000131380000015099` | R$ 150.99 | Fails twice (HTTP 503), then succeeds (`.99`) | `DONE` after retry with backoff, no parking |
+| `ARRECADACAO_89_90` | `886700000005899000000005000000000000000000000000` | R$ 89.90 | Settles immediately (cents `.90`) | `DONE`. Inquiry returns `dueDate.source = NOT_AVAILABLE` |
+
+Insufficient funds is triggered by amount against the seeded balance (any of the boletos above from `ACC-002`).
+
+**Inquiry**
+
+```bash
+curl -s "http://localhost:8080/api/v1/boletos?code=34190000090000000000000000000000931380000015000"
+```
+
+```json
+{
+  "normalizedBarcode": "****0000",
+  "type": "BANK_TITULO",
+  "valid": true,
+  "amount": { "value": "150.00", "currency": "BRL", "source": "COMPUTED" },
+  "dueDate": { "value": "2030-12-31", "source": "COMPUTED" },
+  "beneficiario": { "name": "Benefici\u00e1rio Demo 341", "document": "****0199", "source": "MOCKED" }
+}
+```
+
+The `code` parameter accepts the 44-digit barcode or the 47/48-digit linha digitável, with or without spaces, dots and hyphens. The response never contains the full barcode.
+
+**Payment** (the `Idempotency-Key` header is required)
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/payments \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+  -d '{"code":"34190000090000000000000000000000431380000015077","payerAccountId":"ACC-001"}'
+```
+
+```json
+{ "workflowId": "d13dd786-a0d0-40cf-a3d8-f56595392c57", "status": "RECEIVED" }
+```
+
+`202` on creation. A replay with the same key and body returns `200` with the original `workflowId` and its current status. The same key with a different body returns `409`.
+
+**Status**
+
+```bash
+curl -s "http://localhost:8080/api/v1/payments/status?workflowId=d13dd786-a0d0-40cf-a3d8-f56595392c57"
+```
+
+The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED` or `null`), `attempts` (reconciliation attempts of a parked saga), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is visible in `history` even though the saga passes through it in the same transaction as `SETTLEMENT_SENT`.
+
+Poll the status of the `.77` payment every second to watch it go `SETTLEMENT_SENT`, `SETTLEMENT_UNKNOWN`, `DONE`.
+
+
+## 4. Architecture
+
+Grey boxes are mocked. Both external systems are in-process fakes; their boundaries are real interfaces so the mocking is visible rather than assumed.
+
+### C4 level 1: system context
+
+
+```mermaid
+C4Context
+    title System Context — Boleto Payment Service
+
+    Person(payer, "Payer / API client", "Inquires boletos and issues payments")
+
+    System(bps, "Boleto Payment Service", "Validates boletos and executes payments through an orchestrated SAGA")
+
+    System_Ext(settlement, "Settlement Service", "MOCKED — external settlement network")
+    System_Ext(registry, "Beneficiário Registry", "MOCKED — bank registry (CIP/SPB)")
+
+    Rel(payer, bps, "REST + JSON", "HTTPS")
+    Rel(bps, settlement, "Settle / query / cancel by key", "HTTP")
+    Rel(bps, registry, "Resolve beneficiário", "HTTP")
+
+    UpdateElementStyle(settlement, $bgColor="grey")
+    UpdateElementStyle(registry, $bgColor="grey")
+```
+
+
+### C4 level 2: containers
+
+
+```mermaid
+C4Container
+    title Containers — Boleto Payment Service
+
+    Person(payer, "API client")
+
+    Container_Boundary(c, "Boleto Payment Service, one Spring Boot app") {
+        Container(api, "REST API", "Spring Boot / springdoc", "3 endpoints + Swagger UI")
+        Container(orch, "SAGA Orchestrator", "Kafka consumer + transition function", "SINGLE WRITER of saga state. No external I/O")
+        Container(parts, "Validation + Balance Participants", "Kafka consumers", "Validate barcode, reserve / capture / release funds")
+        Container(sp, "Settlement Participant", "Kafka consumer + Resilience4j", "Calls settlement with retry and circuit breaker")
+        Container(recon, "Reconciliation Job", "@Scheduled", "Resolves parked and stale sagas")
+        Container(outbox, "Outbox Dispatcher", "@Scheduled", "Publishes committed outbox rows to Kafka")
+    }
+
+    ContainerDb(pg, "PostgreSQL", "Postgres 16", "Saga state + history, outbox, idempotency keys, balances, reservations")
+    ContainerQueue(kafka, "Kafka", "Kafka 3.7 KRaft", "payment.commands, settlement.commands, payment.events")
+    Container_Ext(mock, "Mock Settlement", "In-process", "MOCKED. settle, query, cancel by key")
+
+    Rel(payer, api, "REST", "HTTPS")
+    Rel(api, orch, "start(payment)")
+    Rel(orch, pg, "State + outbox row", "one transaction")
+    Rel(parts, pg, "Business change + outbox row", "one transaction")
+    Rel(sp, pg, "Outcome outbox row")
+    Rel(outbox, pg, "Poll unpublished rows")
+    Rel(outbox, kafka, "Publish")
+    Rel(kafka, orch, "Events")
+    Rel(kafka, parts, "Commands")
+    Rel(kafka, sp, "SettlePayment")
+    Rel(sp, mock, "settle(key)")
+    Rel(recon, pg, "Claim parked (SKIP LOCKED)")
+    Rel(recon, mock, "query / cancel by key")
+    Rel(recon, orch, "apply(outcome)")
+
+    UpdateElementStyle(mock, $bgColor="grey")
+```
+
+**The single-writer property is the architectural claim.** Only the
+Orchestrator mutates saga state. Participants do work and report; they never
+transition. The REST API and the reconciliation job call the orchestrator's
+functions rather than writing state themselves. "Single writer" means a
+single code path, not a single thread: the transition function locks the
+saga row and checks the expected current state, so the Kafka consumer and
+the reconciliation job can never interleave a transition.
+
+
+### Kafka topology
+
+| Topic | Produced by (via outbox) | Consumed by | Key |
+|---|---|---|---|
+| `payment.commands` | Orchestrator | Validation + Balance Participants | saga id |
+| `settlement.commands` | Orchestrator | Settlement Participant | saga id |
+| `payment.events` | All participants | Orchestrator | saga id |
+| `payment.dlq` | Consumer error handler | none (inspected by hand) | saga id |
+
+Keying by saga id guarantees per-saga ordering within a partition while
+allowing parallelism across sagas. Settlement has its own topic so a slow
+settlement call cannot delay validation or balance commands.
+
+Consumers commit their Kafka offset only **after** their database
+transaction commits. A crash between the two redelivers the message, which
+the idempotent consumers absorb (see section 9). A message that keeps failing to
+process (deserialisation error, bug) goes to `payment.dlq` after a bounded
+number of retries, and the saga stays visibly in its current state.
+
+### Transactional outbox
+
+
+
+Every component that changes state **and** emits a message does both in
+**one** Postgres transaction: the business change plus an `outbox` row. The
+Outbox Dispatcher then publishes rows to Kafka. This closes the gap where the
+database commits but the broker publish fails, or the broker publish
+succeeds but the database rolls back. It applies to the orchestrator and to
+every participant. Without it, a balance participant could hold funds and
+then crash before announcing `BalanceReserved`.
+
+
+```
+outbox(id, saga_id, topic, payload, status, attempts, next_attempt_at, published_at)
+```
+
+#### Failure and retry
+
+| Failure | What happens | Who retries |
+|---|---|---|
+| The transaction itself fails (Postgres down, constraint violation) | Nothing commits: no state change, no outbox row | The caller. The API client retries with the same `Idempotency-Key`. A consumer leaves its offset uncommitted and Kafka redelivers. |
+| Row committed, publish fails (broker down, timeout) | Row stays unpublished | The dispatcher, on a later poll, with backoff |
+| Publish succeeded, crash before marking the row published | Row is published again | Nobody needs to. Consumers dedupe (idempotency layer 2) |
+| Row can never be published (serialisation error, oversized) | After N attempts the row is marked `FAILED` and logged at error level | A human. The saga stays visibly in its current state on the status endpoint. |
+
+Dispatcher rules:
+
+- **Confirmed send.** Producer uses `acks=all` and `enable.idempotence=true`.
+  The dispatcher waits for the broker ack (`send().get(timeout)`) before
+  setting `published_at`. A row is never marked published on hope.
+- **Backoff.** A failed send increments `attempts` and pushes
+  `next_attempt_at` out exponentially, so a broker outage does not hot-loop.
+- **Per-saga ordering.** Rows are published in `id` order per saga. If one
+  row of a saga fails, that saga's later rows wait. Other sagas keep
+  flowing.
+- **Single dispatcher.** Exactly one dispatcher runs at a time, enforced by a
+  Postgres advisory lock. Two dispatchers claiming rows with `SKIP LOCKED`
+  could publish two events of the same saga out of order. Partitioning the
+  outbox by saga id across dispatchers is the production path, noted and not
+  built.
+
+#### Dispatcher read cycle
+
+The dispatcher is the only reader of the outbox. A `@Scheduled` poll runs
+every 200ms. Each cycle is one transaction:
+
+```sql
+-- 1. Single dispatcher. If another instance holds the lock, skip this cycle.
+SELECT pg_try_advisory_xact_lock(4242);
+
+-- 2. Oldest unsent row per saga, only if no earlier row of that saga
+--    is still pending or has failed.
+SELECT * FROM (
+  SELECT DISTINCT ON (saga_id) *
+  FROM outbox
+  WHERE status IN ('PENDING', 'FAILED')
+  ORDER BY saga_id, id
+) head
+WHERE head.status = 'PENDING'
+  AND head.next_attempt_at <= now()
+ORDER BY head.id
+LIMIT 100;
+```
+
+3. Send every selected row (topic from the row, key `saga_id`) and wait for
+   all broker acks, bounded by a 5s timeout.
+4. Per row: on ack, `status = 'PUBLISHED'` and `published_at = now()`. On
+   failure, `attempts + 1` and `next_attempt_at = now() + backoff`, or
+   `status = 'FAILED'` after N attempts.
+5. Commit, which also releases the advisory lock.
+
+Why it is shaped this way:
+
+- **One row per saga per cycle.** Sends within a batch are concurrent, so
+  two rows of the same saga in one batch could reach Kafka out of order if
+  the first failed. Costs nothing in practice: a saga normally has a single
+  unsent row, because each step waits for the previous reply.
+- **A `FAILED` row blocks its saga's later rows.** The saga stays visibly
+  stuck rather than skipping a step.
+- **A commit failure after the acks** re-sends those rows next cycle. That is
+  the at-least-once case the idempotent consumers absorb.
+- **Kafka sends inside the open transaction** hold one connection for at
+  most ~5s per batch. Acceptable at this scale.
+
+```sql
+CREATE INDEX outbox_unsent ON outbox (saga_id, id) WHERE status <> 'PUBLISHED';
+```
+
+The partial index keeps polling cheap regardless of how many rows have been
+published. Published rows are kept, so the demo can show what was sent.
+Production would delete them after a retention window.
+
+#### Alternatives considered for reading the outbox
+
+| Option | Why not chosen |
+|---|---|
+| **Publish right after commit, sweeper for leftovers.** The writer sends in `afterCommit` and deletes the row on ack. The poller only picks up rows the immediate send missed. | Lower latency, but two publishers can race. Per-saga ordering then rests on the "one unsent row per saga" invariant holding forever, and the sweeper needs a grace period to avoid re-sending rows whose immediate send is still in progress. More moving parts for a 200ms gain. |
+| **CDC with Debezium.** Kafka Connect reads the Postgres WAL and routes outbox rows with the Outbox Event Router. | The production-grade answer: WAL commit order, one publisher, no polling. Rejected for this exercise because it adds a Kafka Connect JVM and a connector-registration step to the cold start (a hard acceptance criterion), and it moves the retry story from readable code into connector configuration. Named in the README as the production path. |
+| **`LISTEN/NOTIFY`** to wake the poller. | Saves at most 200ms per hop and adds a dedicated listening connection. Not worth it for the demo. |
+
+---
+
+
+Defaults in the code: poll every 200ms, 5s send timeout, 100 rows per cycle, 10 attempts before a row becomes `FAILED`, advisory lock key `4242`.
+
+
+## 5. The saga
+
+An orchestrator with a persisted transition table. A single `SagaOrchestrator` owns all state transitions; participants (validation, balance, settlement) are independent Kafka consumers that do work and report results back. Legal transitions live in one class (`TransitionTable`), and every message is published through the transactional outbox.
+
+### Components
+
+| Component | Does | Never does |
+|---|---|---|
+| **Orchestrator** | Owns the transition function. Writes saga state, transition history, the settlement key, and outbox rows (commands). | Calls external services. All its I/O is Postgres. |
+| **Validation Participant** | Re-validates the barcode, reports the result. | Touches saga state. |
+| **Balance Participant** | Reserves, captures and releases funds. | Touches saga state. |
+| **Settlement Participant** | Calls the settlement service with retry and circuit breaker, reports one of three outcomes. | Decides what an outcome means for the saga. |
+| **Reconciliation Job** | Resolves parked and stale sagas by asking settlement, then calls the orchestrator's transition function. | Writes saga state itself. |
+| **Outbox Dispatcher** | Publishes committed outbox rows to Kafka. | Knows anything about sagas. |
+
+The REST API starts a saga by calling the orchestrator's `start` function
+in-process. It does not insert the saga row itself, so the single-writer
+property holds from the very first state.
+
+**Why settlement is a participant, not an orchestrator call.** A settlement
+call can take ~8s with retries (see the timing table below). Inside the orchestrator it would hold
+the orchestrator's Kafka partitions, stalling validation and balance steps of
+unrelated sagas. As a participant on its own topic, its slowness is isolated,
+retry and circuit breaker sit next to the call they protect, and the
+orchestrator stays a pure state machine over Postgres.
+
+### Commands and events
+
+| Message | Kind | Topic | Producer → Consumer |
+|---|---|---|---|
+| `ValidateBarcode` | command | `payment.commands` | Orchestrator → Validation |
+| `ReserveBalance` | command | `payment.commands` | Orchestrator → Balance |
+| `CaptureReservation` | command | `payment.commands` | Orchestrator → Balance |
+| `ReleaseReservation` | command | `payment.commands` | Orchestrator → Balance |
+| `SettlePayment` | command | `settlement.commands` | Orchestrator → Settlement |
+| `BarcodeValidated` / `BarcodeInvalid` | event | `payment.events` | Validation → Orchestrator |
+| `BalanceReserved` / `InsufficientFunds` | event | `payment.events` | Balance → Orchestrator |
+| `SettlementConfirmed` / `SettlementRejected` / `SettlementOutcomeUnknown` | event | `payment.events` | Settlement → Orchestrator |
+| `ReservationCaptured` / `ReservationReleased` | event | `payment.events` | Balance → Orchestrator (recorded in history only) |
+
+### States
+
+| State | Meaning | Terminal |
+|---|---|---|
+| `RECEIVED` | Request accepted, saga created | no |
+| `VALIDATED` | Barcode valid | no |
+| `RESERVED_BALANCE` | Funds held | no |
+| `SETTLEMENT_SENT` | Settlement key saved, `SettlePayment` committed to the outbox | no |
+| `DONE` | Settled. `CaptureReservation` committed to the outbox | **yes** |
+| `REJECTED` | Failed. If funds were held, `ReleaseReservation` committed to the outbox | **yes** |
+| `SETTLEMENT_UNKNOWN` | **Outcome genuinely unknown** | no (parked) |
+
+`SETTLEMENT_UNKNOWN` is the state this design exists to make possible. It is
+not an error state. It is an honest one.
+
+`DONE` and `REJECTED` are written together with the capture or release
+command, in one transaction. Delivery of that command is guaranteed by the
+outbox and the balance participant applies it idempotently, so the
+reservation always reaches its matching end state. Capture and release are
+bookkeeping on our own ledger and have no business failure mode. The status
+endpoint reports the reservation state alongside the saga state.
+
+### Transitions
+
+```
+RECEIVED ──BarcodeValidated──► VALIDATED
+         └─BarcodeInvalid────► REJECTED            (reason: INVALID_BARCODE)
+
+VALIDATED ──BalanceReserved──► RESERVED_BALANCE ──► SETTLEMENT_SENT
+          │                    (both in ONE transaction, with key + SettlePayment)
+          └─InsufficientFunds► REJECTED            (reason: INSUFFICIENT_FUNDS)
+
+SETTLEMENT_SENT ──SettlementConfirmed──────► DONE
+                ├─SettlementRejected───────► REJECTED   + release
+                ├─SettlementOutcomeUnknown─► SETTLEMENT_UNKNOWN
+                └─(stale: swept by reconciliation, see below)
+
+Reconciliation, before the give-up deadline:
+
+SETTLEMENT_UNKNOWN ──query: SETTLED─────────► DONE
+(and stale         ├─query: REJECTED────────► REJECTED + release
+ SETTLEMENT_SENT)  ├─query: NEVER_SEEN──────► SETTLEMENT_SENT  (resend SettlePayment, same K)
+                   └─IN_FLIGHT / unreachable► stays parked
+
+Reconciliation, after the give-up deadline:
+
+SETTLEMENT_UNKNOWN ──query: SETTLED / REJECTED──► as above
+(and stale         └─query: NEVER_SEEN, then cancel(K):
+ SETTLEMENT_SENT)      ├─CANCELLED──────────────► REJECTED + release  (reason: SETTLEMENT_ABANDONED)
+                       ├─ALREADY_SETTLED────────► DONE
+                       └─IN_FLIGHT / unreachable► stays parked
+```
+
+A reconciliation answer of `ALREADY_REJECTED` to `cancel(K)` moves the saga to `REJECTED` with release, reason `SETTLEMENT_REJECTED`, like a `REJECTED` query answer.
+
+Any transition not drawn above is illegal and must be rejected by the
+orchestrator's guard (and asserted in tests, see section 10). In particular both `DONE`
+and `REJECTED` are absorbing: a late-arriving event targeting an
+already-terminal saga is a logged no-op, never a transition. This is what
+makes at-least-once Kafka delivery safe.
+
+**The critical asymmetry:** a *rejection* is a business answer and
+compensates. A *timeout* is the absence of an answer and must not.
+
+**`RESERVED_BALANCE` to `SETTLEMENT_SENT` in one transaction.** When
+`BalanceReserved` arrives, the orchestrator, in a single transaction:
+
+1. moves `VALIDATED` to `RESERVED_BALANCE` to `SETTLEMENT_SENT`, recording both
+   steps in the transition history,
+2. mints and saves the settlement key,
+3. inserts the `SettlePayment` outbox row.
+
+If these were separate transactions, a crash between them would leave a saga
+in `RESERVED_BALANCE` with no pending command, and nothing would ever move it
+forward. `RESERVED_BALANCE` remains visible in the history and in the status
+endpoint's step trail.
+
+`SETTLEMENT_SENT` therefore means *settlement requested and askable*, not
+*settlement call confirmed*. Because the key and the command commit
+together, a saga in `SETTLEMENT_SENT` always has a key we can ask settlement
+about, whether or not the command has been published or executed yet.
+
+Sagas found in `SETTLEMENT_SENT` past a staleness threshold (participant
+crashed, message stuck) are swept by the same reconciliation job as
+`SETTLEMENT_UNKNOWN`, via the same query. The two differ only in how they got
+there. Both resolve identically.
+
+### Settlement key ownership
+
+The settlement key is **minted by us** and **saved before any settle call
+can happen**, because the `SettlePayment` command carrying it only exists
+once that transaction commits.
+
+This ordering is the load-bearing detail of the whole design. A key issued
+by the settlement service is useless when the service hangs before
+responding, there would be nothing to ask about. Because we mint and save
+first:
+
+- every retry, every redelivered `SettlePayment` and every reconciliation
+  resend reuses the same key, so the settlement service can dedupe;
+- a crash anywhere after the commit still leaves a durable record of what to
+  ask about;
+- reconciliation always has a question it can pose.
+
+The key is deterministic, derived from the saga id.
+
+### Retry, backoff, circuit breaker
+
+Resilience4j, inside the Settlement Participant. Retry with exponential
+backoff and jitter on timeouts and 5xx only, **never** on an explicit
+business rejection, which is a final answer. A circuit breaker guards the
+settlement client.
+
+When retries are exhausted or the circuit is open, the participant reports
+`SettlementOutcomeUnknown` and the orchestrator parks the saga. It does
+**not** compensate.
+
+In the code, Retry wraps the CircuitBreaker, so every attempt counts against the breaker window. Defaults: 3 attempts, 500ms initial backoff, multiplier 2, 20% jitter; circuit with a 10-call count window, 50% failure threshold, minimum 5 calls and 10s open state. Only transport failures (timeout, connect error, 5xx, missing status) count as failures and are retried.
+
+| Setting | Default | Why |
+|---|---|---|
+| Outbox poll interval | 200ms | Hops feel immediate in a demo |
+| Settlement call timeout | 2s | Fails fast enough to watch |
+| Retry attempts | 3 | Visible in logs without tedium |
+| Backoff | 500ms, x2, 20% jitter | Park reached in about 7.5s |
+| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | One `.77` saga (3 calls) does not open it. Two in a row do. |
+| Circuit open duration | 10s | Long enough to observe, short enough to recover |
+| Reconciliation interval | 5s | Park to self-heal visible in well under a minute |
+| Settlement window (give-up deadline) | 30 min | Long enough for any transient outage. Exercised in tests with an injected `Clock`. |
+| `SETTLEMENT_SENT` staleness | 30s | Well past the retry budget, so the sweep does not race a live call |
+
+All of them are externalised to configuration. The `.77` sequence parks after about 7.5s and is resolved by the next reconciliation run.
+
+### Reconciliation job
+
+
+A `@Scheduled` job that resolves parked and stale sagas. One round:
+
+1. **Claim.** In a short transaction, select due sagas with
+   `FOR UPDATE SKIP LOCKED` (so multiple instances cannot claim the same
+   saga) and push their `next_attempt_at` forward as a lease. Commit. No
+   database lock is held across the network call.
+2. **Ask.** Outside any transaction, `query(key)` the settlement service.
+3. **Decide.** Map the answer to an outcome (below). Only past the give-up
+   deadline does a `NEVER_SEEN` lead to `cancel(key)`.
+4. **Apply.** Call the orchestrator's transition function with the outcome.
+   It locks the saga row and checks the expected state, so if a late Kafka
+   event already resolved the saga in the meantime, the call is a no-op.
+
+The settlement service's contract has three operations, all addressed by
+our key K:
+
+| Operation | Asks | Returns |
+|---|---|---|
+| `settle(K, amount)` | Pay this, once | `SETTLED`, `REJECTED`. Dedupes on K. Rejects a cancelled K. |
+| `query(K)` | What do you know about K, right now? | `SETTLED`, `REJECTED`, `IN_FLIGHT`, `NEVER_SEEN` |
+| `cancel(K)` | Never execute K from now on | `CANCELLED`, `ALREADY_SETTLED`, `ALREADY_REJECTED`, `IN_FLIGHT` |
+
+#### `NEVER_SEEN` before the deadline: resend
+
+`NEVER_SEEN` means our request was lost on the way. The payer still wants
+the boleto paid and the funds are still held, so the right move is forward
+recovery, not compensation. The orchestrator moves the saga back to
+`SETTLEMENT_SENT` and commits a new `SettlePayment(K)` outbox row with the
+**same key K**. If the original request surfaces later, settlement sees K
+twice and executes it once.
+
+The resend is skipped if the saga already has an unsent `SettlePayment` row
+in the outbox: that message has not been lost, only delayed, and a second
+copy would add nothing. Each resend increments a resend counter shown by the
+status endpoint.
+
+#### Give-up deadline: fence, then compensate
+
+Funds cannot stay held forever. Every saga carries a **give-up deadline**:
+`created_at + settlement window` (config, default 30 minutes). Boleto due
+dates are deliberately not used: overdue boletos can usually still be paid,
+and arrecadação boletos carry no due date at all.
+
+Past the deadline, reconciliation stops resending. To refund it must be
+certain the payment can never happen later, and `NEVER_SEEN` does not give
+that certainty. It describes only the moment of the query. A `settle(K)` sent
+earlier may still be on its way (stuck in the network, in Kafka, or in a
+participant paused mid-call), and a timeout only tells us we stopped
+waiting, not that the request disappeared. Refunding on `NEVER_SEEN` alone
+risks the payer being refunded and the boleto being paid.
+
+So reconciliation calls `cancel(K)`, the **fence**. Settlement atomically
+marks K as cancelled unless it already handled K:
+
+| `cancel(K)` returns | Meaning | Saga goes to |
+|---|---|---|
+| `CANCELLED` | K never executed and now never will. Any later `settle(K)` is rejected. | `REJECTED` + release (reason `SETTLEMENT_ABANDONED`) |
+| `ALREADY_SETTLED` | Settlement won the race | `DONE` + capture |
+| `IN_FLIGHT` | Settlement is processing K right now | stays parked, asked again next round |
+| `ALREADY_REJECTED` | Settlement refused K in the meantime | `REJECTED` + release (reason `SETTLEMENT_REJECTED`) |
+
+Only after `CANCELLED` is compensation safe. A delayed `settle(K)` afterwards
+gets a business rejection, the participant reports `SettlementRejected`, and
+the orchestrator ignores it because the saga is already terminal.
+
+If settlement is unreachable past the deadline, the saga stays parked with
+funds held. Without a successful `cancel` there is no safe refund. This is
+logged at error level and visible on the status endpoint.
+
+Parked sagas carry an attempt counter and a next-attempt timestamp with
+backoff, so a persistently unreachable settlement service does not produce a
+hot loop.
+
+### Sequence diagrams
+
+
+Every arrow below exists in the code. Arrows into Kafka always come from the
+Outbox Dispatcher, never directly from the component that decided to send.
+The first diagram shows the relay mechanics once. Later diagrams draw each hop as
+"transaction with outbox row", then "dispatcher publishes".
+
+
+#### Outbox relay
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Writer (Orchestrator or Participant)
+    participant DB as Postgres
+    participant D as Outbox Dispatcher
+    participant K as Kafka
+
+    W->>DB: BEGIN, business change + INSERT outbox row, COMMIT
+    Note over W,DB: One transaction. Both or neither.
+
+    loop Every poll interval
+        D->>DB: Advisory lock, select oldest unsent row per saga
+        D->>K: send(row), wait for broker ack
+        alt Broker acks
+            D->>DB: status PUBLISHED, set published_at
+        else Send fails or times out
+            D->>DB: attempts + 1, next_attempt_at with backoff
+            Note over D,DB: Later rows of this saga wait.<br/>Other sagas keep flowing.
+        end
+    end
+
+    Note over D,K: Crash after the ack but before setting published_at<br/>sends the row again. Consumers dedupe.
+```
+
+
+#### Happy path
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant API
+    participant O as Orchestrator
+    participant DB as Postgres
+    participant D as Outbox Dispatcher
+    participant K as Kafka
+    participant B as Validation + Balance
+    participant SP as Settlement Participant
+    participant S as Settlement (mock)
+
+    C->>API: POST /payments (Idempotency-Key)
+    API->>O: start(request)
+    O->>DB: tx: idempotency key + saga RECEIVED + outbox(ValidateBarcode)
+    API-->>C: 202 { workflowId }
+
+    D->>K: publish ValidateBarcode
+    K->>B: ValidateBarcode
+    B->>DB: tx: outbox(BarcodeValidated)
+    D->>K: publish BarcodeValidated
+    K->>O: BarcodeValidated
+    O->>DB: tx: RECEIVED → VALIDATED + outbox(ReserveBalance)
+
+    D->>K: publish ReserveBalance
+    K->>B: ReserveBalance
+    B->>DB: tx: reservation R HELD (unique per saga) + outbox(BalanceReserved)
+    D->>K: publish BalanceReserved
+    K->>O: BalanceReserved
+    O->>DB: tx: VALIDATED → RESERVED_BALANCE → SETTLEMENT_SENT<br/>+ settlement key K + outbox(SettlePayment)
+    Note over O,DB: K is saved before any settle call can exist,<br/>so we can always ask settlement about K later.
+
+    D->>K: publish SettlePayment(K)
+    K->>SP: SettlePayment(K)
+    SP->>S: settle(K, amount)
+    S-->>SP: SETTLED
+    SP->>DB: tx: outbox(SettlementConfirmed)
+    D->>K: publish SettlementConfirmed
+    K->>O: SettlementConfirmed
+    O->>DB: tx: SETTLEMENT_SENT → DONE + outbox(CaptureReservation)
+
+    D->>K: publish CaptureReservation
+    K->>B: CaptureReservation
+    B->>DB: tx: R HELD → CAPTURED + outbox(ReservationCaptured)
+
+    C->>API: GET /payments/status?workflowId=…
+    API->>DB: read saga
+    API-->>C: { status: DONE, reservation: CAPTURED }
+```
+
+
+#### Settlement rejects: compensation
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Orchestrator
+    participant DB as Postgres
+    participant D as Outbox Dispatcher
+    participant K as Kafka
+    participant SP as Settlement Participant
+    participant S as Settlement (mock)
+    participant B as Balance Participant
+
+    Note over O,DB: State = SETTLEMENT_SENT, key K saved,<br/>SettlePayment(K) published
+    K->>SP: SettlePayment(K)
+    SP->>S: settle(K, amount)
+    S-->>SP: REJECTED (business answer)
+    Note over SP,S: A rejection is an answer. No retry.
+    SP->>DB: tx: outbox(SettlementRejected)
+    D->>K: publish SettlementRejected
+    K->>O: SettlementRejected
+    O->>DB: tx: SETTLEMENT_SENT → REJECTED (SETTLEMENT_REJECTED)<br/>+ outbox(ReleaseReservation)
+    D->>K: publish ReleaseReservation
+    K->>B: ReleaseReservation
+    B->>DB: tx: R HELD → RELEASED (idempotent) + outbox(ReservationReleased)
+```
+
+
+#### Timeout, park, reconcile to `DONE`
+
+
+**The scenario this design exists for.** Amount ending in `.77`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Orchestrator
+    participant DB as Postgres
+    participant D as Outbox Dispatcher
+    participant K as Kafka
+    participant SP as Settlement Participant
+    participant S as Settlement (mock)
+    participant R as Reconciliation Job
+
+    Note over O,DB: State = SETTLEMENT_SENT, key K saved,<br/>SettlePayment(K) published
+    K->>SP: SettlePayment(K)
+    SP->>S: settle(K) attempt 1
+    S--xSP: timeout (2s)
+    Note over SP,S: Backoff + jitter. Same key K.
+    SP->>S: settle(K) attempt 2
+    S--xSP: timeout
+    SP->>S: settle(K) attempt 3
+    S--xSP: timeout
+
+    rect rgb(255, 243, 205)
+        Note over SP,S: Retries exhausted. Outcome UNKNOWN,<br/>money may have moved. DO NOT COMPENSATE.
+        SP->>DB: tx: outbox(SettlementOutcomeUnknown)
+        D->>K: publish SettlementOutcomeUnknown
+        K->>O: SettlementOutcomeUnknown
+        O->>DB: tx: SETTLEMENT_SENT → SETTLEMENT_UNKNOWN<br/>next_attempt_at set, reservation stays HELD
+    end
+
+    Note over S: Internally, settlement of K completed
+
+    R->>DB: tx: claim due parked sagas (SKIP LOCKED), push lease
+    R->>S: query(K)
+    S-->>R: SETTLED
+
+    rect rgb(212, 237, 218)
+        Note over R,O: Truth recovered. Same transition function<br/>as the Kafka path.
+        R->>O: apply(SettlementConfirmed)
+        O->>DB: tx: SETTLEMENT_UNKNOWN → DONE + outbox(CaptureReservation)
+    end
+```
+
+The capture then proceeds exactly as at the end of the happy path. Had the query
+returned `REJECTED`, the same job would have moved the saga to `REJECTED`
+with a release. Had it returned `IN_FLIGHT`, the saga stays parked with
+backoff. `NEVER_SEEN` is handled in the next two diagrams.
+
+
+#### Reconcile `NEVER_SEEN` before the deadline: resend
+
+
+Amount ending in `.88`, or a saga left stale in `SETTLEMENT_SENT`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as Reconciliation Job
+    participant S as Settlement (mock)
+    participant O as Orchestrator
+    participant DB as Postgres
+    participant D as Outbox Dispatcher
+    participant K as Kafka
+    participant SP as Settlement Participant
+
+    Note over R: Saga parked, deadline not reached. Key K.
+    R->>S: query(K)
+    S-->>R: NEVER_SEEN
+    Note over R,S: Our request was lost on the way.<br/>Retry the payment, do not refund.
+    R->>O: apply(SettlementNotSeen)
+    O->>DB: tx: SETTLEMENT_UNKNOWN → SETTLEMENT_SENT<br/>+ outbox(SettlePayment(K)), resend count + 1
+    Note over O,DB: Same key K. If the lost request surfaces later,<br/>settlement dedupes it.
+
+    D->>K: publish SettlePayment(K)
+    K->>SP: SettlePayment(K)
+    SP->>S: settle(K, amount)
+    S-->>SP: SETTLED
+    SP->>DB: tx: outbox(SettlementConfirmed)
+    D->>K: publish SettlementConfirmed
+    K->>O: SettlementConfirmed
+    O->>DB: tx: SETTLEMENT_SENT → DONE + outbox(CaptureReservation)
+```
+
+
+#### Give-up deadline reached: fence, then compensate
+
+
+Reached only when a payment keeps failing to reach settlement for the whole
+settlement window. Covered by an integration test with an injected `Clock`,
+not by a live demo.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as Reconciliation Job
+    participant S as Settlement (mock)
+    participant O as Orchestrator
+    participant DB as Postgres
+    participant K as Kafka
+    participant SP as Settlement Participant
+
+    Note over R: Saga parked, give-up deadline passed. Key K.
+    R->>S: query(K)
+    S-->>R: NEVER_SEEN
+    Note over R,S: Not safe to refund yet. An earlier settle(K) may still be<br/>in the outbox, in Kafka, or on the network.
+    R->>S: cancel(K)
+
+    alt K never executed
+        S-->>R: CANCELLED, K fenced
+        R->>O: apply(SettlementCancelled)
+        O->>DB: tx: → REJECTED (SETTLEMENT_ABANDONED)<br/>+ outbox(ReleaseReservation)
+    else Settlement won the race
+        S-->>R: ALREADY_SETTLED
+        R->>O: apply(SettlementConfirmed)
+        O->>DB: tx: → DONE + outbox(CaptureReservation)
+    end
+
+    Note over K,SP: Later, a delayed SettlePayment(K) arrives
+    K->>SP: SettlePayment(K)
+    SP->>S: settle(K)
+    S-->>SP: REJECTED (K cancelled)
+    SP->>DB: tx: outbox(SettlementRejected)
+    Note over O,DB: Saga already terminal. Event is a logged no-op.
+```
+
+
+#### Idempotent replay
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant API
+    participant O as Orchestrator
+    participant DB as Postgres
+
+    C->>API: POST /payments (Key: K1)
+    API->>O: start(K1, body)
+    O->>DB: tx: INSERT key K1 → ok, saga W1 + outbox
+    API-->>C: 202 { workflowId: W1 }
+
+    Note over C: Timeout, client retries
+
+    C->>API: POST /payments (Key: K1)
+    API->>O: start(K1, body)
+    O->>DB: tx: INSERT key K1 → UNIQUE VIOLATION, rolled back
+    O->>DB: Load saga for K1, compare body hash
+    API-->>C: 200 { workflowId: W1 }
+
+    Note over API,DB: Same workflow id. No second saga.<br/>No double charge. Different body → 409.
+```
+
+Concurrent duplicates resolve the same way: the unique constraint is the
+arbiter, so the race is decided by the database rather than by application
+timing.
+
+
+
+## 6. Computed vs mocked
+
+The brief asks for this boundary to be surfaced, so it is stated here as a contract.
+
+
+### Genuinely computed from input
+
+| Datum | How |
+|---|---|
+| Input normalisation | Strip spaces, dots, hyphens; reject non-digits; length must be 44, 47, or 48 |
+| Family detection | Position 1 == `8` ⇒ arrecadação/convênio; otherwise bank título |
+| **All verifying digits** | Modulo 10 and modulo 11 per family (section 8) |
+| Linha digitável ⇄ barcode conversion | Field reordering per FEBRABAN layout |
+| **Amount** | Barcode positions 10–19, in centavos |
+| **Due date** (bank título only) | Positions 6–9 date factor + base date |
+| Bank code, currency code | Positions 1–3, 4 |
+
+### Mocked
+
+| Datum | Why it cannot be computed | How it is mocked |
+|---|---|---|
+| **Beneficiário** (name/document) | Not encoded in the barcode. Requires a bank registry (CIP/SPB) lookup. | Deterministic pseudo-data derived from the bank code, so repeated calls are stable |
+| **Payer balance** | No real account exists | DB ledger seeded at startup |
+| **Settlement outcome** | No real settlement network | Mock settlement service (`MockSettlementController` and `MockSettlementStore`) driven by magic values (section 3) |
+
+### Deliberately absent
+
+| Datum | Why |
+|---|---|
+| **Due date for arrecadação** | Arrecadação barcodes genuinely do not carry one. Returned as `null` with `dueDateAvailable: false` and an explicit reason, rather than inventing a plausible date. |
+
+> **Design note.** Returning `null` with a reason instead of a fabricated
+> date is a deliberate choice. A fabricated date is indistinguishable from a
+> computed one, which violates the *hidden mocking* anti-goal.
+
+---
+
+
+## 7. Mocked services, their contracts and what we assumed
+
+Three things are mocked: the settlement service, the beneficiário registry and the payer ledger. Each subsection says why, gives the contract, and lists what the code assumes about the real system.
+
+### Settlement service
+
+**Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service inside the same app, mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in Postgres (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins.
+
+**Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The client (`HttpSettlementClient`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 5xx or a body without `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. An HTTP 200 with `REJECTED` is a business answer: it is never retried.
+
+| Operation | Request | Response | Meaning |
+|---|---|---|---|
+| `settle` | `POST /mock-settlement/settlements/{key}` with `{"amountCents": 15077}` | `200 {"status":"SETTLED"}`, `200 {"status":"REJECTED"}`, or `503` with no body | Pay this, once. Dedupes on the key. A key that was cancelled is answered `REJECTED`. |
+| `query` | `GET /mock-settlement/settlements/{key}` | `200 {"status": ...}` with `SETTLED`, `REJECTED`, `IN_FLIGHT` or `NEVER_SEEN` | What does settlement know about this key right now. A cancelled key is reported as `REJECTED`. |
+| `cancel` | `POST /mock-settlement/settlements/{key}/cancel` | `200 {"status": ...}` with `CANCELLED`, `ALREADY_SETTLED`, `ALREADY_REJECTED` or `IN_FLIGHT` | Never execute this key from now on, unless it was already handled. |
+
+`IN_FLIGHT` is part of the contract and the saga handles it (stays parked, asked again with backoff), but the mock never produces it on its own, because each mock operation commits atomically. The tests insert an `IN_FLIGHT` row directly to exercise it.
+
+The `query` call also records that the key was queried, which is what unlocks the `.88` scenario.
+
+**Magic values** (cents of the amount, read only by the mock). The mock hang is 5s by default (`mock-settlement.hang`), longer than the 2s client timeout.
+
+| Amount ends with | `settle(K)` behaviour in the mock |
+|---|---|
+| anything else | Records `SETTLED` and answers `SETTLED` |
+| `.66` | Records `REJECTED` and answers `REJECTED` |
+| `.77` | Records `SETTLED` first, then sleeps past the client timeout before answering. The client sees a timeout while the payment really happened. |
+| `.88` | Until `query(K)` has been called once: sleeps, then answers `503` without recording K. After that, settles normally. |
+| `.99` | Answers `503` on the first two calls for K, then settles normally. |
+
+**Assumptions.** The saga is correct against a settlement provider that meets these requirements. Each is a requirement a real provider would have to satisfy.
+
+- It accepts a client-minted idempotency key (our settlement key `stl-{sagaId}`) on `settle`, and executes each key at most once, however many times it is sent.
+- It offers query by that key, and the answer is durable and authoritative. `NEVER_SEEN` means no request with that key has reached it so far.
+- It offers cancel by key, atomic with `settle` for the same key, and a cancelled key is rejected forever.
+- A business rejection is an explicit response, distinguishable from a transport failure (timeout or 5xx).
+- It retains key records for at least the settlement window (30 minutes).
+- Settlement is all-or-nothing per key. There are no partial amounts.
+
+**If a real provider lacks one of these.** Without query we cannot reconcile, and parked sagas need manual resolution. Without cancel we can never safely refund after the deadline. Without an idempotency key, retries risk paying twice.
+
+### Beneficiário registry
+
+**Why it is mocked.** The beneficiário (name and document) is not encoded in a barcode. Resolving it needs a registry lookup (CIP/SPB), and no such system is available.
+
+**Contract.** In-process, `MockBeneficiarioRegistry implements BeneficiarioRegistry`:
+
+```java
+Beneficiario resolve(ParsedBoleto boleto);   // record Beneficiario(String name, String document)
+```
+
+The inquiry response marks the result with `"source": "MOCKED"` and masks the document to its last four digits.
+
+**Assumptions.** In reality this is a CIP/SPB lookup. The mock returns deterministic pseudo-data derived from the bank code (bank título) or the segment (arrecadação), so repeated calls are stable and none of it is real. The failure modes of a real registry (unavailable, boleto not registered) are not modelled.
+
+### Payer ledger
+
+**Why it is mocked.** No real account system exists. The ledger is two Postgres tables, `account` and `reservation`, seeded by Flyway with `ACC-001` and `ACC-002`.
+
+**Contract.** Reserve, capture and release per saga, applied by the Balance Participant:
+
+| Operation | Effect |
+|---|---|
+| Reserve | Debits the amount from the account and creates a `HELD` reservation, unique per saga id. A duplicate command re-emits `BalanceReserved` for the existing reservation. Emits `InsufficientFunds` if the balance is too low. |
+| Capture | `HELD` to `CAPTURED`. The money stays debited. Idempotent. |
+| Release | `HELD` to `RELEASED`, crediting the account back. Idempotent. |
+
+A reservation ends in exactly one of `CAPTURED` or `RELEASED`, and one cannot be moved to the other.
+
+**Assumptions.** Single currency (BRL). No overdraft (`balance_cents >= 0` is a table constraint). The available balance is the stored balance, because holds are debited at reservation time. The seeded accounts are the only ones.
+
+### Infrastructure assumptions
+
+- Kafka gives at-least-once delivery and per-key ordering. Every consumer is idempotent.
+- Postgres is the single source of truth, and its transactions are what make state change and outbox row atomic.
+- The clock is trusted. Deadline arithmetic (give-up deadline, backoff, staleness) uses one injected `java.time.Clock`, and SQL receives `now` as a parameter.
+
+
+## 8. Boleto validation
+
+### Summary
+
+Input is normalised (spaces, dots and hyphens stripped, non-digits rejected, length must be 44, 47 or 48). A first digit of `8` means arrecadação, which must be 44 or 48 digits; anything else is a bank título, which must be 44 or 47 digits.
+
+**Bank título (47-digit linha digitável or 44-digit barcode).** The three fields of the linha carry modulo 10 digits. The general DV at barcode position 5 is modulo 11 over the other 43 positions, with remainders 0, 1 and 10 giving DV 1. Position 4 must be `9` (BRL). Amount is positions 10 to 19 in centavos. Due date is the factor in positions 6 to 9 added to a base date. The factor restarted on 2025-02-22 (factor 1000), so two bases are candidates, 1997-10-07 and 2022-05-29, and `DueDates` picks the date closer to today. Factor `0` means no due date.
+
+**Arrecadação (48-digit linha digitável or 44-digit barcode).** The third digit selects the algorithm for the block DVs and the general DV at position 4: `6` and `7` use modulo 10, `8` and `9` use modulo 11 (remainders 0 and 1 give DV 0, remainder 10 gives DV 1). `6` and `8` mean the value field is an effective amount, `7` and `9` mean a reference quantity. Any other value is rejected. No due date is extracted, and the inquiry says so with `source: NOT_AVAILABLE` and a reason instead of inventing one.
+
+### Rejections
+
+Malformed input is rejected with HTTP 422 and a Problem Details body (`application/problem+json`) whose `reason` property is one of the codes below. Reason codes are enumerated, never free text.
+
+| `BoletoReason` | HTTP | Raised when |
+|---|---|---|
+| `NON_NUMERIC` | 422 | Characters other than digits remain after stripping spaces, dots and hyphens |
+| `INVALID_LENGTH` | 422 | Length is not 44, 47 or 48, or does not match the family (48 digits not starting with `8`, 47 digits starting with `8`) |
+| `INVALID_DV_FIELD_1`, `INVALID_DV_FIELD_2`, `INVALID_DV_FIELD_3` | 422 | Modulo 10 DV of field 1, 2 or 3 of a 47-digit linha is wrong |
+| `UNSUPPORTED_CURRENCY` | 422 | Bank título currency code (position 4) is not `9` |
+| `INVALID_DV_GENERAL` | 422 | General DV is wrong (either family) |
+| `INVALID_VALUE_IDENTIFIER` | 422 | Arrecadação third digit is not 6, 7, 8 or 9 |
+| `INVALID_DV_BLOCK_1` to `INVALID_DV_BLOCK_4` | 422 | DV of block 1 to 4 of a 48-digit arrecadação linha is wrong |
+
+Payment issuance and the other endpoints can additionally return these errors (`ApiError`), with the same Problem Details shape:
+
+| `ApiError` | HTTP | Raised when |
+|---|---|---|
+| `MISSING_IDEMPOTENCY_KEY` | 400 | `POST /payments` without a non-blank `Idempotency-Key` |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Same key with a different request body |
+| `UNKNOWN_ACCOUNT` | 422 | `payerAccountId` does not exist |
+| `ZERO_AMOUNT` | 422 | Valid boleto with amount zero |
+| `AMOUNT_NOT_MONETARY` | 422 | Arrecadação with third digit 7 or 9 (reference quantity). Inquiry still returns it, with the amount marked `NOT_AVAILABLE`. |
+| `WORKFLOW_NOT_FOUND` | 404 | `GET /payments/status` for an id with no saga |
+| `INVALID_WORKFLOW_ID` | 400 | `workflowId` is not a UUID |
+| `MISSING_PARAMETER` | 400 | A required query parameter is missing (for example `code`) |
+| `MISSING_HEADER` | 400 | A required header other than the idempotency key is missing |
+| `INVALID_REQUEST_BODY` | 400 | Body is missing, unreadable or has a blank field |
+
+A saga can also end `REJECTED` with one of these reasons: `INVALID_BARCODE`, `INSUFFICIENT_FUNDS`, `SETTLEMENT_REJECTED`, `SETTLEMENT_ABANDONED`.
+
+### Verification sources
+
+The modulo 11 remainder conventions and the date-factor rollover are the two places where correct-looking implementations are most often subtly wrong, so the validator was checked against published documents, and the unit tests are seeded with samples taken from them (`RealBoletoSamples`) rather than with self-generated fixtures.
+
+- FEBRABAN arrecadação layout, version 7: [PDF](https://cmsarquivos.febraban.org.br/Arquivos/documentos/PDF/Layout%20-%20C%C3%B3digo%20de%20Barras%20-%20Vers%C3%A3o%207%20-%2001_03_2023_mn.pdf). Modulo 10 (weights 2 and 1 from the right, DAC is 10 minus the remainder, remainder 0 gives 0), modulo 11 (weights 2 to 9 from the right, remainders 0 and 1 give 0, remainder 10 gives 1), DAC over 43 positions at barcode position 4, third digit 6 or 7 for modulo 10 and 8 or 9 for modulo 11, linha as groups of 11 digits plus a DV, and the worked modulo 11 example (sum 705, remainder 1, DAC 0).
+- Itaú CNAB 240 layout: [PDF](https://download.itau.com.br/bankline/cobranca_cnab240.pdf). Bank título general DV modulo 11 over 43 digits with weights 2 to 9 and remainders 0, 1, 10 and 11 giving 1, field DVs modulo 10, factor base 1997-10-07 with 9999 on 2025-02-21, and a full sample linha (R$ 123.45, due 2002-05-01).
+- Caixa SIGCB barcode spec: [PDF](https://www.caixa.gov.br/Downloads/cobranca-caixa/ESP_COD_BARRAS_SIGCB_COBRANCA_CAIXA.pdf). Modulo 11 general DV, factor rollover (2025-02-22 is factor 1000, 9999 is 2025-02-21), and a full sample linha (R$ 321.12, due 2006-08-23).
+- Banco Inter CNAB 400 manual: [PDF](https://s3.sa-east-1.amazonaws.com/static.bancointer.com.br/openbanking/cnab/manual/manual.pdf). Remainders 0, 1 and 10 give DV 1, and the factor cycle restarts on 2025-02-22 at 1000.
+- Celcoin developer docs: [bill payments](https://developers.celcoin.com.br/docs/pagamento-de-contas-1). A Santander (033) bank título sample with amount 202.71 and due date 2022-02-20. This is provider documentation, not the bank's own layout.
+- Efí developer docs: [bill payments](https://dev.efipay.com.br/en/docs/api-pagamento-de-contas/pagamentos/). An arrecadação (tributo) sample with third digit 6 and amount 4700 centavos.
+- Tesouro GRU specification: segment 5 uses a modulo 11 general DV. It has no numeric example.
+- boletobancario-codigodebarras.com (third party): the only source found that states the new base date 2022-05-29. It checks out arithmetically (2022-05-29 plus 1000 days is 2025-02-22), and the first-party documents above agree on the rollover date.
+
+**Limits of this verification.** No full real arrecadação linha with third digit 8 or 9 (modulo 11 family) was found in any published document. That family is therefore verified against the FEBRABAN layout's own worked DV example (`mod11Arrecadacao_matchesFebrabanWorkedExample`) plus unit tests of the remainder rules (`mod11Arrecadacao_mapsRemainders0And1To0`, `mod11Arrecadacao_mapsRemainder10To1`) and a parser test built on a generated code (`arrecadacaoWithThirdDigit8TakesTheMod11Path`). The modulo 10 arrecadação family has one real sample (Efí) and the bank título family has three (Itaú, Caixa, Santander via Celcoin). The demo boletos in section 3 are generated with a test factory; they exercise the system but do not count as verification of the validator.
+
+
+## 9. Idempotency
+
+Three distinct layers, often conflated.
+
+1. **`Idempotency-Key` header.** A unique constraint on the key. A replay returns the original workflow id without creating a second saga (`202` on creation, `200` on replay). The key is scoped to the key alone and the stored record keeps a hash of the request body, so the same key with a different body is a client error (`409`, `IDEMPOTENCY_KEY_REUSED`). A replay that arrives while the first request is still in flight resolves on the unique constraint and reads the existing saga. Keys are retained indefinitely in this exercise.
+2. **Idempotent consumers.** Every Kafka message can arrive more than once. The orchestrator absorbs duplicates through its state guard: an event for a saga in a state that does not accept it is a logged no-op, and `DONE` and `REJECTED` absorb everything. Participants dedupe on their own: a reservation is unique per saga id, so a duplicate `ReserveBalance` re-emits `BalanceReserved` for the existing reservation rather than holding funds twice. A duplicate `SettlePayment` reuses the same key, which settlement dedupes.
+3. **Idempotent compensation.** Release is reachable from the Kafka path and from reconciliation. It is keyed on the reservation id and guarded so a double release cannot double-credit.
+
+**Reservation lifecycle.** A reservation is `HELD`, then exactly one of `CAPTURED` or `RELEASED`, and every terminal saga lands on one:
+
+| Saga outcome | Reservation |
+|---|---|
+| `DONE` | **Captured**: debited for real, reservation closed |
+| `REJECTED` after reservation | **Released**: funds returned |
+| `REJECTED` before reservation | No reservation existed, nothing to do |
+
+Capture and release are both keyed on the reservation id and idempotent, and a reservation already in a terminal state cannot be moved to the other one. The orchestrator's absorbing terminal states already mean only one of the two commands is issued for a saga. The reservation guard is defence in depth against a saga that is both captured and released.
+
+Barcodes are logged only as `****{last4}`, through one masking utility (`Masking.barcode`). Logs are JSON and carry the saga id as a correlation field.
+
+
+## 10. Testing
+
+```bash
+./mvnw verify          # unit tests (surefire) + integration tests (failsafe, needs Docker)
+./mvnw test            # unit tests only
+```
+
+Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spring context. No test uses `Thread.sleep` in an assertion: they wait with Awaitility, and time is moved through an injected `MutableClock`. Failure injection (settlement unreachable, dispatcher paused) is a runtime toggle on a bean.
+
+### Required cases
+
+| # | Required case | Covered by |
+|---|---|---|
+| 1 | Valid and invalid barcodes, both families, including DV off by one | `BoletoParserTest` (`realBankTitulosParseToSourceValues`, `realArrecadacaoMod10AndMod11Parse`, `rejectsEachFieldDvOffByOne`, `rejectsGeneralDvOffByOne`, `rejectsEachArrecadacaoBlockDvOffByOne`, `rejectsArrecadacaoGeneralDvOffByOne`), `CheckDigitsTest`, `DueDatesTest`, `BoletoControllerTest`, `PaymentApiIT.invalidBoletoReturns422WithReason` |
+| 2 | Every legal transition, and rejection of every illegal one | `TransitionTableTest` (`legalTransition`, `everyOtherPairIsIllegal`, `terminalStatesAbsorbEverything`), `SagaFlowToSettlementIT.lateEventOnTerminalSagaIsNoOp` |
+| 3 | Compensation fires on rejection and does not fire on timeout | `SagaEndToEndIT.amount66RejectsAndReleases`, `SagaEndToEndIT.amount77ParksWithoutCompensating`, `TransitionTableTest.timeoutNeverCompensates`, `SettlementParticipantTest` (`rejectionIsNotRetried`, `timeoutsRetryThreeTimesThenReportUnknown`) |
+| 4 | Concurrent duplicate idempotency keys give one saga | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga`, `replaySameKeySameBodyReturns200SameWorkflow`, `replaySameKeyDifferentBodyReturns409` |
+| 5 | Parked saga reconciles to `DONE`, to `REJECTED`, and stays parked on `IN_FLIGHT` | `ReconciliationIT` (`parked77ReconcilesToDoneAndCaptures`, `queryRejectedMovesToRejectedAndReleases`, `inFlightStaysParkedWithBackoff`, `staleSettlementSentIsSwept`) |
+| 6 | Double compensation does not double-credit | `BalanceParticipantIT` (`releaseTwiceCreditsOnce`, `captureTwiceIsNoOp`, `capturedReservationCannotBeReleased`, `releasedReservationCannotBeCaptured`), `ReconciliationIT.doubleCompensationDoesNotDoubleCredit` |
+| 7 | Duplicate `ReserveBalance` and `SettlePayment` hold funds and settle once | `BalanceParticipantIT.duplicateReserveHoldsFundsOnce`, `MockSettlementIT.defaultSettlesAndDedupesOnKey` |
+| 8 | `NEVER_SEEN` before the deadline resends with the same key and reaches `DONE`. A late copy of the original request settles nothing twice | `ReconciliationIT` (`amount88NeverSeenResendsSameKeyAndReachesDone`, `resendSkippedWhileSettlePaymentStillUnsent`), `MockSettlementIT` (`amount88DropsUntilQueried`, `defaultSettlesAndDedupesOnKey`) |
+| 9 | Past the deadline, `NEVER_SEEN`, `cancel`, `REJECTED` with release, and a delayed `settle(K)` is rejected | `ReconciliationIT` (`pastDeadlineNeverSeenCancelsAndReleases`, `delayedSettleAfterCancelIsRejectedAndSagaStaysRejected`), `MockSettlementIT.cancelOfUnknownKeyFencesLaterSettle` |
+| 10 | Past the deadline with settlement unreachable, the saga stays parked and funds stay held | `ReconciliationIT.pastDeadlineUnreachableStaysParkedWithFundsHeld` |
+
+### Other layers
+
+| Layer | Covered by |
+|---|---|
+| End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `amount66RejectsAndReleases`, `amount77ParksWithoutCompensating`, `amount99RetriesAndReachesDone`), `SagaFlowToSettlementIT` |
+| Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `rolledBackTransactionPublishesNothing`) |
+| Retry and circuit breaker | `SettlementParticipantTest` (`transientFailureThenSuccessConfirms`, `openCircuitReportsUnknownWithoutCalling`) |
+| Mock settlement contract and magic values | `MockSettlementIT` |
+| Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest` |
+| Reservation lifecycle, insufficient funds | `BalanceParticipantIT`, `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
+| Status endpoint: history, deadline, attempts, resend count | `PaymentApiIT.statusShowsHistoryAndDeadline`, `ReconciliationIT.statusShowsAttemptsResendCountAndDeadline` |
+| No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |
+| OpenAPI | `OpenApiIT.documentsTheThreeEndpoints` |
+| Demo boletos parse to their magic amounts | `DemoBoletosTest` |
+| Context starts against real Postgres and Kafka | `ApplicationContextIT` |
+
+The give-up deadline (30 minutes) is not reachable in a live demo, so cases 9 and 10 move the injected clock.
+
+
+## 11. Not built
+
+**Non-goals** (this is an interview exercise):
+
+- Authentication, authorization, multi-tenancy.
+- A real banking integration, or a real ledger with double-entry accounting.
+- A UI of any kind.
+- Horizontal-scale tuning, partition-count optimisation, Kafka operations.
+- Production-grade secret management. The compose file uses fixed local credentials.
+
+**Production notes** (named, not built):
+
+- **CDC outbox.** Debezium on the Postgres WAL with the Outbox Event Router replaces the polling dispatcher: WAL commit order, one publisher, no polling. It was left out because it adds a Kafka Connect JVM and a connector registration step to the cold start, and moves the retry story out of readable code.
+- **Partitioned dispatchers.** One dispatcher, enforced by the advisory lock, is the current limit. Partitioning the outbox by saga id across dispatchers scales it without breaking per-saga ordering.
+- **Idempotency-key expiry.** Keys are kept forever here. Production would expire them after a retention window.
+- **Outbox retention.** Published rows are kept so the demo can show what was sent. Production would delete them after a retention window.
+- **Real settlement and registry providers.** They have to meet the assumptions in section 7, and the registry would need real failure handling.
+
