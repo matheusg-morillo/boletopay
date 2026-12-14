@@ -1,0 +1,23 @@
+src/main/java/com/boletopay/api/ApiExceptionHandler.java
+  s_efa386e4c98aac::t_42b248fe269025 27,32
+src/main/java/com/boletopay/api/ApiError.java
+  s_efa386e4c98aac::t_42b248fe269025 10-12
+src/test/java/com/boletopay/boleto/BoletoControllerTest.java
+  s_efa386e4c98aac::t_42b248fe269025 23,94-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f902871d4e79d9e0dc513d9b0f871add1973956",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
