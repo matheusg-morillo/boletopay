@@ -1,0 +1,27 @@
+src/main/java/com/boletopay/messaging/UndecodableMessageException.java
+  s_efa386e4c98aac::t_0beedf96d15c23 1-8
+src/main/java/com/boletopay/saga/SagaOrchestrator.java
+  s_efa386e4c98aac::t_0beedf96d15c23 161-162,164
+src/main/java/com/boletopay/config/KafkaConfig.java
+  s_efa386e4c98aac::t_0beedf96d15c23 4,11,37-42,45-51
+src/test/java/com/boletopay/saga/SagaOrchestratorIT.java
+  s_efa386e4c98aac::t_0beedf96d15c23 1-52
+src/main/java/com/boletopay/messaging/MessageCodec.java
+  s_efa386e4c98aac::t_0beedf96d15c23 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95fe664f87692e03378c275dde1d7802bf874f71",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
