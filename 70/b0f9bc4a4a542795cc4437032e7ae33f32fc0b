@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-12-14-hexagonal-ddd-refactor.md
+  s_20fc9dee587044::t_d21469b061ece0 1-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "70b0f9bc4a4a542795cc4437032e7ae33f32fc0b",
+  "prompts": {},
+  "sessions": {
+    "s_20fc9dee587044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b03ca1b-0c09-463d-804f-c08009ce64ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
