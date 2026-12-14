@@ -2,6 +2,7 @@ package com.boletopay.saga;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -65,6 +66,22 @@ public class SagaRepository {
                 WHERE id = ?""",
                 s.state().name(), s.reason(), s.lastTrigger(), s.settlementKey(), s.attempts(), s.resendCount(),
                 odt(s.nextAttemptAt()), odt(s.deadlineAt()), odt(s.updatedAt()), s.id());
+    }
+
+    /** Claims due parked or stale sagas by leasing them; one statement, so it is its own transaction. */
+    public List<Saga> claimDue(Instant now, Duration staleAfter, Duration lease, int limit) {
+        return jdbc.query("""
+                UPDATE saga SET next_attempt_at = ?
+                WHERE id IN (
+                  SELECT id FROM saga
+                  WHERE (state = 'SETTLEMENT_UNKNOWN' AND next_attempt_at <= ?)
+                     OR (state = 'SETTLEMENT_SENT' AND updated_at <= ?
+                         AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
+                  ORDER BY next_attempt_at NULLS FIRST
+                  LIMIT ?
+                  FOR UPDATE SKIP LOCKED)
+                RETURNING """ + " " + COLUMNS,
+                MAPPER, odt(now.plus(lease)), odt(now), odt(now.minus(staleAfter)), odt(now), limit);
     }
 
     public void recordTransition(UUID sagaId, SagaState from, SagaState to, String trigger, Instant at) {
