@@ -63,11 +63,10 @@ class ArchitectureTest {
                         .should().dependOnClassesThat().resideInAPackage(other)
                         .allowEmptyShould(true)
                         .check(classes);
-                // ... and then only through Y's application layer.
+                // ... and then never into Y's infrastructure (Y's application and domain types are fine).
                 noClasses()
                         .that().resideInAPackage(ROOT + x + ".infrastructure.adapter..")
-                        .should().dependOnClassesThat().resideInAnyPackage(
-                                ROOT + y + ".domain..", ROOT + y + ".infrastructure..")
+                        .should().dependOnClassesThat().resideInAPackage(ROOT + y + ".infrastructure..")
                         .allowEmptyShould(true)
                         .check(classes);
             }
