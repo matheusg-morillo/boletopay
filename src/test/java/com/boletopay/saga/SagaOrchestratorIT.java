@@ -49,4 +49,17 @@ class SagaOrchestratorIT extends IntegrationTest {
         assertThat(s.attempts()).isEqualTo(2);
         assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(20));
     }
+
+    @Test
+    void inconclusiveIsNoOpOnTerminalSaga() {
+        UUID id = UUID.randomUUID();
+        java.time.Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        sagas.insert(new Saga(id, SagaState.DONE, null, "SETTLEMENT_CONFIRMED", "0", 100, "ACC", "stl-" + id, 2, 0,
+                now.minusSeconds(60), now.plusSeconds(1800), now.minusSeconds(120), now.minusSeconds(30)));
+        Saga before = sagas.findById(id).orElseThrow();
+
+        orchestrator.recordInconclusive(id);
+
+        assertThat(sagas.findById(id).orElseThrow()).isEqualTo(before);
+    }
 }

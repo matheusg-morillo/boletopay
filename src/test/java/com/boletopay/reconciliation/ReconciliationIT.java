@@ -86,6 +86,19 @@ class ReconciliationIT extends IntegrationTest {
         return jdbc.queryForObject("SELECT status FROM mock_settlement WHERE settlement_key = ?", String.class, key);
     }
 
+    /** Leftover sagas from other tests can fill a batch, so run passes until this test's saga was queried. */
+    private void runUntilQueried(UUID id) {
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            job.runOnce();
+            return faults.queryCallsByKey.containsKey(key(id));
+        });
+    }
+
+    /** Runs passes until nothing is due, so a later assertion about "not claimed" cannot pass by starvation. */
+    private void drainDue() {
+        await().atMost(Duration.ofSeconds(30)).until(() -> job.runOnce() == 0);
+    }
+
     private UUID parked77(String account) {
         UUID id = post(DemoBoletos.PARK_150_77, account);
         awaitState(id, SagaState.SETTLEMENT_UNKNOWN);
@@ -107,7 +120,7 @@ class ReconciliationIT extends IntegrationTest {
         String acc = newAccount(100_000);
         UUID id = parked77(acc);
 
-        job.runOnce();
+        runUntilQueried(id);
 
         awaitState(id, SagaState.DONE);
         awaitReservation(id, "CAPTURED");
@@ -120,7 +133,7 @@ class ReconciliationIT extends IntegrationTest {
         UUID id = parked77(acc);
         jdbc.update("UPDATE mock_settlement SET status = 'REJECTED' WHERE settlement_key = ?", key(id));
 
-        job.runOnce();
+        runUntilQueried(id);
 
         awaitState(id, SagaState.REJECTED);
         awaitReservation(id, "RELEASED");
@@ -133,7 +146,7 @@ class ReconciliationIT extends IntegrationTest {
         UUID id = parked77(newAccount(100_000));
         jdbc.update("UPDATE mock_settlement SET status = 'IN_FLIGHT' WHERE settlement_key = ?", key(id));
 
-        job.runOnce();
+        runUntilQueried(id);
 
         Saga s = saga(id);
         assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
@@ -149,7 +162,7 @@ class ReconciliationIT extends IntegrationTest {
         resilience.circuitBreaker().reset();
         String keyBefore = saga(id).settlementKey();
 
-        job.runOnce();
+        runUntilQueried(id);
 
         awaitState(id, SagaState.DONE);
         Saga s = saga(id);
@@ -184,7 +197,7 @@ class ReconciliationIT extends IntegrationTest {
         clock.advance(Duration.ofMinutes(31));
         faults.unreachable.set(false);
 
-        job.runOnce();
+        runUntilQueried(id);
 
         awaitState(id, SagaState.REJECTED);
         awaitReservation(id, "RELEASED");
@@ -199,7 +212,7 @@ class ReconciliationIT extends IntegrationTest {
         UUID id = parkedNeverSeen(acc);
         clock.advance(Duration.ofMinutes(31));
         faults.unreachable.set(false);
-        job.runOnce();
+        runUntilQueried(id);
         awaitReservation(id, "RELEASED");
 
         assertThat(faults.settle(key(id), AMOUNT_HAPPY)).isEqualTo(SettleResult.REJECTED);
@@ -215,7 +228,7 @@ class ReconciliationIT extends IntegrationTest {
         UUID id = parkedNeverSeen(newAccount(100_000));
         clock.advance(Duration.ofMinutes(31));
 
-        job.runOnce();
+        runUntilQueried(id);
 
         Saga s = saga(id);
         assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
@@ -233,12 +246,12 @@ class ReconciliationIT extends IntegrationTest {
                 now.plus(Duration.ofMinutes(30)), now, now));
         reservations.insertHeld(id, acc, AMOUNT_HAPPY, now);
 
-        job.runOnce();
+        drainDue();
         assertThat(faults.queryCallsByKey).doesNotContainKey(key(id));
         assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
 
         clock.advance(Duration.ofSeconds(31));
-        job.runOnce();
+        runUntilQueried(id);
 
         awaitState(id, SagaState.DONE);
         assertThat(saga(id).resendCount()).isEqualTo(1);
@@ -296,7 +309,7 @@ class ReconciliationIT extends IntegrationTest {
     void statusShowsAttemptsResendCountAndDeadline() {
         UUID parked = parked77(newAccount(100_000));
         jdbc.update("UPDATE mock_settlement SET status = 'IN_FLIGHT' WHERE settlement_key = ?", key(parked));
-        job.runOnce();
+        runUntilQueried(parked);
 
         JsonNode s = status(parked);
         assertThat(s.get("status").asText()).isEqualTo("SETTLEMENT_UNKNOWN");
@@ -307,7 +320,7 @@ class ReconciliationIT extends IntegrationTest {
         UUID resent = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
         awaitState(resent, SagaState.SETTLEMENT_UNKNOWN);
         resilience.circuitBreaker().reset();
-        job.runOnce();
+        runUntilQueried(resent);
         awaitState(resent, SagaState.DONE);
         assertThat(status(resent).get("resendCount").asInt()).isEqualTo(1);
     }

@@ -157,6 +157,10 @@ public class SagaOrchestrator {
             return;
         }
         Saga s = locked.get();
+        // Row is locked FOR UPDATE, so a concurrent terminal transition cannot slip in after this check.
+        if (s.state() != SagaState.SETTLEMENT_UNKNOWN && s.state() != SagaState.SETTLEMENT_SENT) {
+            return;
+        }
         Instant now = now();
         int attempts = s.attempts() + 1;
         long backoffMillis = Math.min(5_000L * (1L << Math.min(attempts, 20)), 300_000L);
