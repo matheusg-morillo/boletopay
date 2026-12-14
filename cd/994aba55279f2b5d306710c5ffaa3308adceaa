@@ -1,0 +1,45 @@
+src/test/resources/application-test.yml
+  s_efa386e4c98aac::t_49934e9b964356 1-5
+.mvn/wrapper/maven-wrapper.properties
+  s_efa386e4c98aac::t_1a8a3a00e5b114 1
+src/main/resources/application.yml
+  s_efa386e4c98aac::t_49934e9b964356 1-25
+pom.xml
+  s_efa386e4c98aac::t_49934e9b964356 1-126
+mvnw
+  s_efa386e4c98aac::t_1a8a3a00e5b114 1-259
+compose.yaml
+  s_efa386e4c98aac::t_49934e9b964356 1-24
+src/test/java/com/boletopay/ApplicationContextIT.java
+  s_efa386e4c98aac::t_49934e9b964356 1-20
+src/test/java/com/boletopay/support/MutableClock.java
+  s_efa386e4c98aac::t_49934e9b964356 1-39
+src/test/java/com/boletopay/support/TestClockConfig.java
+  s_efa386e4c98aac::t_49934e9b964356 1-15
+src/test/java/com/boletopay/support/IntegrationTest.java
+  s_efa386e4c98aac::t_49934e9b964356 1-53
+src/main/resources/logback-spring.xml
+  s_efa386e4c98aac::t_49934e9b964356 1-11
+mvnw.cmd
+  s_efa386e4c98aac::t_1a8a3a00e5b114 1-149
+src/main/java/com/boletopay/BoletoPayApplication.java
+  s_efa386e4c98aac::t_ad9a3bd4955ea5 1-11
+src/main/java/com/boletopay/config/ClockConfig.java
+  s_efa386e4c98aac::t_bbb3b14fafb0ff 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd994aba55279f2b5d306710c5ffaa3308adceaa",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
