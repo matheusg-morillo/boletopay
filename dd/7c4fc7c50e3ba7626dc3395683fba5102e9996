@@ -1,0 +1,41 @@
+src/main/java/com/boletopay/boleto/BoletoType.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-3
+src/main/java/com/boletopay/boleto/BoletoParser.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-101
+src/test/java/com/boletopay/boleto/BoletoParserTest.java
+  s_efa386e4c98aac::t_b9066494b5754e 71-83
+  s_efa386e4c98aac::t_477ad1a6f52160 1-70,84-162
+src/main/java/com/boletopay/boleto/ParsedBoleto.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-13
+src/test/java/com/boletopay/boleto/DemoBoletosTest.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-34
+src/main/java/com/boletopay/boleto/BoletoReason.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-8
+src/main/java/com/boletopay/boleto/DueDates.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-26
+src/test/java/com/boletopay/boleto/DueDatesTest.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-13
+src/test/java/com/boletopay/support/BoletoTestFactory.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-38
+src/test/java/com/boletopay/support/DemoBoletos.java
+  s_efa386e4c98aac::t_92e4f2dfae6c2d 3,5-12
+  s_efa386e4c98aac::t_477ad1a6f52160 1-2,4,13-14
+src/main/java/com/boletopay/boleto/InvalidBoletoException.java
+  s_efa386e4c98aac::t_477ad1a6f52160 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dd7c4fc7c50e3ba7626dc3395683fba5102e9996",
+  "prompts": {},
+  "sessions": {
+    "s_efa386e4c98aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ee04805-a42c-48af-8f30-77928f730359",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
