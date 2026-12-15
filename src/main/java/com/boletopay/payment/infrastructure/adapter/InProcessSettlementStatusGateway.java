@@ -4,7 +4,7 @@ import com.boletopay.payment.application.port.CancelOutcome;
 import com.boletopay.payment.application.port.SettlementStatus;
 import com.boletopay.payment.application.port.SettlementStatusGateway;
 import com.boletopay.payment.application.port.SettlementUnreachableException;
-import com.boletopay.settlement.application.SettlementQueries;
+import com.boletopay.settlement.application.port.in.SettlementQueriesUseCase;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import org.springframework.stereotype.Component;
 
@@ -12,9 +12,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class InProcessSettlementStatusGateway implements SettlementStatusGateway {
 
-    private final SettlementQueries settlement;
+    private final SettlementQueriesUseCase settlement;
 
-    public InProcessSettlementStatusGateway(SettlementQueries settlement) {
+    public InProcessSettlementStatusGateway(SettlementQueriesUseCase settlement) {
         this.settlement = settlement;
     }
 

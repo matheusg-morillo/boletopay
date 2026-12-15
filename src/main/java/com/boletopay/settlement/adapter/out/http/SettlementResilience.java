@@ -1,6 +1,7 @@
-package com.boletopay.settlement.infrastructure;
+package com.boletopay.settlement.adapter.out.http;
 
-import com.boletopay.settlement.application.port.CallProtection;
+import com.boletopay.settlement.config.SettlementProperties;
+import com.boletopay.settlement.application.port.out.CallProtection;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

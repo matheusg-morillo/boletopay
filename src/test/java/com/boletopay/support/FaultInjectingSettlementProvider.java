@@ -1,10 +1,10 @@
 package com.boletopay.support;
 
 import com.boletopay.settlement.domain.CancelResult;
-import com.boletopay.settlement.infrastructure.HttpSettlementProvider;
+import com.boletopay.settlement.adapter.out.http.HttpSettlementProvider;
 import com.boletopay.settlement.domain.QueryResult;
 import com.boletopay.settlement.domain.SettleResult;
-import com.boletopay.settlement.application.port.SettlementProvider;
+import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;

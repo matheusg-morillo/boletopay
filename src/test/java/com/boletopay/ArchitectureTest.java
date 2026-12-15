@@ -6,13 +6,18 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
-/** Enforces the hexagonal layout. Every rule fails if the packages it targets are empty. */
+/**
+ * Enforces the hexagonal layout. The legacy rules fail if the packages they target are empty. The per-context
+ * rules loop over {@code MIGRATED}: {@code domainIsPure} and {@code migratedContextsUseLayout} fail on an empty
+ * match (a typo in {@code MIGRATED}); the others tolerate contexts that have no matching classes.
+ */
 @AnalyzeClasses(packages = "com.boletopay", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
@@ -20,7 +25,7 @@ class ArchitectureTest {
     private static final List<String> CONTEXTS = List.of("payment", "balance", "settlement");
 
     /** Contexts already on the ports-and-adapters layout. Grows one entry per migration commit. */
-    private static final List<String> MIGRATED = List.of("shared");
+    private static final List<String> MIGRATED = List.of("shared", "settlement");
 
     private static final String[] DOMAIN_FORBIDDEN = {
             "org.springframework..", "org.apache.kafka..", "com.fasterxml..", "jakarta..",
@@ -54,12 +59,21 @@ class ArchitectureTest {
                         .that().resideInAnyPackage(ROOT + x + ".domain..", ROOT + x + ".application..")
                         .should().dependOnClassesThat().resideInAPackage(other)
                         .check(classes);
+                // A migrated context has no cross-context adapters yet: nothing in it reaches Y.
+                if (MIGRATED.contains(x)) {
+                    noClasses()
+                            .that().resideInAnyPackage(ROOT + x + ".adapter..", ROOT + x + ".config..")
+                            .should().dependOnClassesThat().resideInAPackage(other)
+                            .check(classes);
+                }
                 // Only X's infrastructure.adapter package may reach Y ...
-                noClasses()
-                        .that().resideInAPackage(ROOT + x + ".infrastructure..")
-                        .and().resideOutsideOfPackage(ROOT + x + ".infrastructure.adapter..")
-                        .should().dependOnClassesThat().resideInAPackage(other)
-                        .check(classes);
+                if (classes.stream().anyMatch(c -> c.getPackageName().startsWith(ROOT + x + ".infrastructure"))) {
+                    noClasses()
+                            .that().resideInAPackage(ROOT + x + ".infrastructure..")
+                            .and().resideOutsideOfPackage(ROOT + x + ".infrastructure.adapter..")
+                            .should().dependOnClassesThat().resideInAPackage(other)
+                            .check(classes);
+                }
                 // ... and then never into Y's infrastructure (Y's application and domain types are fine).
                 // Only contexts that have an adapter package (payment) are subject to this one.
                 String adapters = ROOT + x + ".infrastructure.adapter..";
@@ -81,7 +95,6 @@ class ArchitectureTest {
                     .that().resideInAPackage(c + "domain..")
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage("java..", c + "domain..", ROOT + "shared.domain..")
-                    .allowEmptyShould(true)
                     .check(classes);
         }
     }
@@ -128,13 +141,15 @@ class ArchitectureTest {
     static void migratedContextsUseLayout(JavaClasses classes) {
         for (String ctx : MIGRATED) {
             String c = ROOT + ctx + ".";
+            List<String> allowed = new ArrayList<>(List.of(
+                    c + "domain..", c + "application.port.in..", c + "application.port.out..",
+                    c + "application.service..", c + "adapter.in..", c + "adapter.out..", c + "config.."));
+            if (ctx.equals("shared")) {
+                allowed.addAll(List.of(c + "adapter.kafka..", c + "messaging.."));
+            }
             classes()
                     .that().resideInAPackage(ROOT + ctx + "..")
-                    .should().resideInAnyPackage(
-                            c + "domain..", c + "application.port.in..", c + "application.port.out..",
-                            c + "application.service..", c + "adapter.in..", c + "adapter.out..",
-                            c + "adapter.kafka..", c + "config..", c + "messaging..")
-                    .allowEmptyShould(true)
+                    .should().resideInAnyPackage(allowed.toArray(String[]::new))
                     .check(classes);
         }
     }
@@ -147,7 +162,9 @@ class ArchitectureTest {
                     ROOT + "payment.domain..", ROOT + "payment.application..", ROOT + "payment.infrastructure..",
                     ROOT + "balance.domain..", ROOT + "balance.application..", ROOT + "balance.infrastructure..",
                     ROOT + "settlement.domain..", ROOT + "settlement.application..",
-                    ROOT + "settlement.infrastructure..");
+                    ROOT + "settlement.infrastructure..",
+                    ROOT + "settlement.application.port..", ROOT + "settlement.application.service..",
+                    ROOT + "settlement.adapter..", ROOT + "settlement.config..");
 
     @ArchTest
     static final ArchRule nobodyUsesTheMockProvider = noClasses()

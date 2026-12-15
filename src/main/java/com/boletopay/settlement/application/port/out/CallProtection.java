@@ -1,4 +1,4 @@
-package com.boletopay.settlement.application.port;
+package com.boletopay.settlement.application.port.out;
 
 import java.util.function.Supplier;
 

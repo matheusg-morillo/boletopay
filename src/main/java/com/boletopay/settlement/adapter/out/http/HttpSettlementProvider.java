@@ -1,6 +1,7 @@
-package com.boletopay.settlement.infrastructure;
+package com.boletopay.settlement.adapter.out.http;
 
-import com.boletopay.settlement.application.port.SettlementProvider;
+import com.boletopay.settlement.config.SettlementProperties;
+import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.domain.CancelResult;
 import com.boletopay.settlement.domain.QueryResult;
 import com.boletopay.settlement.domain.SettleResult;

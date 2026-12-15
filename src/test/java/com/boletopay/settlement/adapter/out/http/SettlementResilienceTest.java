@@ -1,5 +1,6 @@
-package com.boletopay.settlement.infrastructure;
+package com.boletopay.settlement.adapter.out.http;
 
+import com.boletopay.settlement.config.SettlementProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;

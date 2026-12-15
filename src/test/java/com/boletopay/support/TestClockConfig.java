@@ -1,6 +1,6 @@
 package com.boletopay.support;
 
-import com.boletopay.settlement.infrastructure.HttpSettlementProvider;
+import com.boletopay.settlement.adapter.out.http.HttpSettlementProvider;
 import com.boletopay.shared.adapter.out.outbox.OutboxWriter;
 import java.time.Instant;
 import org.springframework.boot.test.context.TestConfiguration;

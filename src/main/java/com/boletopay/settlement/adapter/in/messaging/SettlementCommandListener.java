@@ -1,6 +1,6 @@
-package com.boletopay.settlement.infrastructure;
+package com.boletopay.settlement.adapter.in.messaging;
 
-import com.boletopay.settlement.application.SettlePayment;
+import com.boletopay.settlement.application.port.in.SettlePaymentUseCase;
 import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.Logger;
@@ -15,9 +15,9 @@ public class SettlementCommandListener {
     private static final Logger log = LoggerFactory.getLogger(SettlementCommandListener.class);
 
     private final MessageCodec codec;
-    private final SettlePayment settlement;
+    private final SettlePaymentUseCase settlement;
 
-    public SettlementCommandListener(MessageCodec codec, SettlePayment settlement) {
+    public SettlementCommandListener(MessageCodec codec, SettlePaymentUseCase settlement) {
         this.codec = codec;
         this.settlement = settlement;
     }

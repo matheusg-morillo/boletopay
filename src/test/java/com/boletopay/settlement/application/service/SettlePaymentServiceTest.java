@@ -1,4 +1,4 @@
-package com.boletopay.settlement.application;
+package com.boletopay.settlement.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,9 +13,9 @@ import static org.mockito.Mockito.when;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.settlement.domain.SettleResult;
-import com.boletopay.settlement.application.port.SettlementProvider;
-import com.boletopay.settlement.infrastructure.SettlementProperties;
-import com.boletopay.settlement.infrastructure.SettlementResilience;
+import com.boletopay.settlement.application.port.out.SettlementProvider;
+import com.boletopay.settlement.config.SettlementProperties;
+import com.boletopay.settlement.adapter.out.http.SettlementResilience;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.time.Duration;
 import java.util.UUID;
@@ -29,7 +29,7 @@ class SettlePaymentTest {
     private final SettlementProvider client = mock(SettlementProvider.class);
     private final EventPublisher outbox = mock(EventPublisher.class);
     private SettlementResilience resilience;
-    private SettlePayment participant;
+    private SettlePaymentService participant;
     private final UUID id = UUID.randomUUID();
     private final SagaMessage.SettlePayment cmd = new SagaMessage.SettlePayment(id, "stl-" + id, 15_000);
 
@@ -38,7 +38,7 @@ class SettlePaymentTest {
         resilience = new SettlementResilience(new SettlementProperties(
                 "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1)),
                 SettlementProperties.CircuitBreaker.defaults()));
-        participant = new SettlePayment(client, resilience, outbox, TransactionOperations.withoutTransaction());
+        participant = new SettlePaymentService(client, resilience, outbox, TransactionOperations.withoutTransaction());
     }
 
     private SagaMessage appended() {
