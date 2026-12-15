@@ -1,7 +1,7 @@
 package com.boletopay.payment.adapter.out.persistence;
 
-import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.application.port.out.SagaRepository;
+import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.TransitionRecord;
 import jakarta.persistence.EntityManager;

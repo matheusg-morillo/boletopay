@@ -2,12 +2,11 @@ package com.boletopay.payment.application.service;
 
 import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
-
 import com.boletopay.payment.application.port.out.CancelOutcome;
+import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.application.port.out.SettlementStatusGateway;
 import com.boletopay.payment.application.port.out.SettlementUnreachableException;
 import com.boletopay.payment.domain.saga.Saga;
-import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.Trigger;
 import java.time.Clock;
 import java.time.Duration;

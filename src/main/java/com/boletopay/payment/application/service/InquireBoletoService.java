@@ -1,7 +1,6 @@
 package com.boletopay.payment.application.service;
 
 import com.boletopay.payment.application.port.in.InquireBoletoUseCase;
-
 import com.boletopay.payment.application.port.out.BeneficiarioRegistry;
 import com.boletopay.payment.domain.boleto.BoletoParser;
 import com.boletopay.payment.domain.boleto.ParsedBoleto;

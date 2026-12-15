@@ -3,10 +3,9 @@ package com.boletopay.payment.application.service;
 import com.boletopay.payment.application.port.in.GetPaymentStatusUseCase;
 import com.boletopay.payment.application.port.in.PaymentRejectedException;
 import com.boletopay.payment.application.port.in.PaymentRejection;
-
 import com.boletopay.payment.application.port.out.ReservationStatusQuery;
-import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.application.port.out.SagaRepository;
+import com.boletopay.payment.domain.saga.Saga;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;

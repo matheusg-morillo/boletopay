@@ -1,12 +1,12 @@
 package com.boletopay.settlement.application.service;
 
-import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.shared.application.port.out.EventPublisher;
-import com.boletopay.settlement.domain.SettleResult;
+import com.boletopay.settlement.application.port.in.SettlePaymentUseCase;
 import com.boletopay.settlement.application.port.out.CallProtection;
 import com.boletopay.settlement.application.port.out.SettlementProvider;
+import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
-import com.boletopay.settlement.application.port.in.SettlePaymentUseCase;
+import com.boletopay.shared.application.port.out.EventPublisher;
+import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

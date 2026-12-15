@@ -20,17 +20,19 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  * <ul>
  *   <li>{@code domainIsPure}: domain code depends only on the JDK, its own domain and {@code shared.domain}.</li>
  *   <li>{@code applicationNeverSeesAdaptersOrConfig} and {@code applicationHasNoAdapterTech}: the application
- *       layer reaches no adapter, no config and no framework or driver technology.</li>
- *   <li>{@code inboundAdaptersUsePortsOnly}: inbound adapters call use cases through {@code port.in}, never a
- *       service or an outbound adapter.</li>
+ *       layer reaches no adapter, no config (of any context) and no framework or driver technology.</li>
+ *   <li>{@code inboundAdaptersUsePortsOnly}: inbound adapters reach the application only through {@code port.in}:
+ *       never {@code port.out}, a service or an outbound adapter.</li>
  *   <li>{@code onlyConfigSeesServices}: only {@code config} (and the services themselves) touch a service class.</li>
- *   <li>{@code contextsMeetOnlyThroughPorts}: domain, application, inbound adapters and config never reach another
- *       context. An outbound adapter reaches another context only through its {@code port.in} or {@code domain}.</li>
- *   <li>{@code layoutIsPortsAndAdapters}: every class lives in one of the layout packages.</li>
+ *   <li>{@code contextsMeetOnlyThroughPorts}: for every ordered pair of bounded contexts, everything outside the
+ *       first one's {@code adapter.out} never reaches the second, and its {@code adapter.out} reaches the second
+ *       only through that context's {@code application.port.in}.</li>
+ *   <li>{@code layoutIsPortsAndAdapters}: one global rule, every class lives in one of the layout packages.</li>
  *   <li>{@code nobodyUsesTheMockProvider} and {@code noCyclesBetweenContexts}.</li>
  * </ul>
- * The per-context rules loop over every context and fail on an empty match only where a context must have
- * classes ({@code domainIsPure}, {@code layoutIsPortsAndAdapters}).
+ * The per-context rules loop over every context. Only {@code domainIsPure}, the first clause of
+ * {@code contextsMeetOnlyThroughPorts} and {@code layoutIsPortsAndAdapters} fail on an empty match, since those
+ * layers must always have classes.
  */
 @AnalyzeClasses(packages = "com.boletopay", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
@@ -95,7 +97,7 @@ class ArchitectureTest {
             noClasses()
                     .that().resideInAPackage(c + "application..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage(c + "adapter..", c + "config..", ROOT + "*.adapter..")
+                    .resideInAnyPackage(ROOT + "*.adapter..", ROOT + "*.config..")
                     .allowEmptyShould(true)
                     .check(classes);
         }

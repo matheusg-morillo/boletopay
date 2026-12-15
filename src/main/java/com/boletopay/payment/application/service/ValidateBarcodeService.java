@@ -1,11 +1,10 @@
 package com.boletopay.payment.application.service;
 
 import com.boletopay.payment.application.port.in.ValidateBarcodeUseCase;
-
 import com.boletopay.payment.domain.boleto.BoletoParser;
 import com.boletopay.payment.domain.boleto.InvalidBoletoException;
-import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.application.port.out.EventPublisher;
+import com.boletopay.shared.messaging.SagaMessage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

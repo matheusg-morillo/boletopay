@@ -1,8 +1,8 @@
 package com.boletopay.payment.adapter.in.web;
 
 import com.boletopay.payment.application.port.in.GetPaymentStatusUseCase;
-import com.boletopay.payment.application.port.in.StartPaymentUseCase;
 import com.boletopay.payment.application.port.in.StartPaymentCommand;
+import com.boletopay.payment.application.port.in.StartPaymentUseCase;
 import com.boletopay.payment.domain.saga.Saga;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;

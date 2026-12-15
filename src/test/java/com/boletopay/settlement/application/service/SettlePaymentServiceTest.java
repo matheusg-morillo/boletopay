@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionOperations;
 
-class SettlePaymentTest {
+class SettlePaymentServiceTest {
 
     private final SettlementProvider client = mock(SettlementProvider.class);
     private final EventPublisher outbox = mock(EventPublisher.class);
