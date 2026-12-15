@@ -1,0 +1,85 @@
+src/main/java/com/boletopay/shared/adapter/out/outbox/OutboxWriter.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 3-4
+  s_5ec1f0062000b1::t_6d537e286b76b8 1,3-4
+src/test/java/com/boletopay/support/FaultInjectingEventPublisher.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 3
+src/main/java/com/boletopay/settlement/infrastructure/SettlementCommandListener.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/test/java/com/boletopay/payment/infrastructure/web/BoletoControllerTest.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 18
+src/main/java/com/boletopay/shared/adapter/kafka/UndecodableMessageException.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-10
+src/test/java/com/boletopay/payment/application/StartPaymentTest.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 12
+src/main/java/com/boletopay/shared/adapter/kafka/MessageCodec.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-31
+src/main/java/com/boletopay/shared/config/ClockConfig.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-13
+src/test/java/com/boletopay/ArchitectureTest.java
+  s_5ec1f0062000b1::t_15ccd2eeb2296f 22-24,74-131,133-139
+  s_5ec1f0062000b1::t_e11f6f6f0eeed5 132
+src/main/java/com/boletopay/shared/config/OutboxProperties.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-12
+src/test/java/com/boletopay/settlement/application/SettlePaymentTest.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 14
+src/main/java/com/boletopay/shared/adapter/kafka/KafkaConfig.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1,4
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/test/java/com/boletopay/shared/adapter/kafka/KafkaConfigTest.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-55
+src/main/java/com/boletopay/balance/application/CaptureReservation.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/main/java/com/boletopay/payment/infrastructure/PaymentConfig.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 11
+src/test/java/com/boletopay/shared/adapter/out/outbox/OutboxDispatcherIT.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 6
+  s_5ec1f0062000b1::t_f445d8cdeffbf0 7
+  s_5ec1f0062000b1::t_6d537e286b76b8 1,6
+src/test/java/com/boletopay/support/TestClockConfig.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/main/java/com/boletopay/shared/adapter/out/outbox/OutboxDispatcher.java
+  s_5ec1f0062000b1::t_52598ae755ef25 3
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-2,4-240
+src/test/java/com/boletopay/payment/infrastructure/scheduling/SchedulerIsolationIT.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 8
+src/main/java/com/boletopay/balance/application/ReserveBalance.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 7
+src/main/java/com/boletopay/payment/application/SagaOrchestrator.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 12
+src/main/java/com/boletopay/balance/infrastructure/messaging/BalanceCommandListener.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 6
+src/main/java/com/boletopay/settlement/application/SettlePayment.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/main/java/com/boletopay/payment/infrastructure/messaging/PaymentEventListener.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/main/java/com/boletopay/payment/infrastructure/messaging/ValidationCommandListener.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 4
+src/main/java/com/boletopay/shared/application/port/out/EventPublisher.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-12
+src/main/java/com/boletopay/balance/application/ReleaseReservation.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 6
+src/test/java/com/boletopay/support/IntegrationTest.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 3
+src/test/java/com/boletopay/shared/adapter/kafka/MessageCodecTest.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-49
+src/test/java/com/boletopay/shared/adapter/out/outbox/OutboxDispatcherTest.java
+  s_5ec1f0062000b1::t_6d537e286b76b8 1-32
+src/main/java/com/boletopay/payment/application/ValidateBarcode.java
+  s_5ec1f0062000b1::t_efa1f7a00025d3 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b69f8999b6819e4706374d11872978f152f1c713",
+  "prompts": {},
+  "sessions": {
+    "s_5ec1f0062000b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0059de37-0cdc-48d1-8f37-efedeb86817d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
