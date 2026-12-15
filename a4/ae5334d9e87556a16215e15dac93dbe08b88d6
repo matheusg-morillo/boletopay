@@ -1,0 +1,74 @@
+src/main/java/com/boletopay/balance/adapter/out/persistence/ReservationEntity.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-55
+src/main/java/com/boletopay/balance/application/port/out/ReservationRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-2,4-22
+  s_5ec1f0062000b1::t_a21e51222fa8be 3
+src/main/java/com/boletopay/balance/adapter/out/persistence/SpringDataReservationRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-24
+src/main/java/com/boletopay/balance/application/port/in/ReserveBalanceUseCase.java
+  s_5ec1f0062000b1::t_81d0436139c108 1-8
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessAccountDirectory.java
+  s_5ec1f0062000b1::t_81d0436139c108 3,11,13
+src/test/java/com/boletopay/payment/application/ReconciliationIT.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 8
+  s_5ec1f0062000b1::t_b02043a8c4fe49 7,45
+src/main/java/com/boletopay/balance/application/service/CaptureReservationService.java
+  s_5ec1f0062000b1::t_81d0436139c108 3,25
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-2,4-24,26-32
+src/main/java/com/boletopay/balance/application/service/ReserveBalanceService.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-5,7-31,33-54
+  s_5ec1f0062000b1::t_a7449866a3465d 6
+  s_5ec1f0062000b1::t_81d0436139c108 32
+src/main/java/com/boletopay/balance/adapter/in/messaging/BalanceCommandListener.java
+  s_5ec1f0062000b1::t_b02043a8c4fe49 21-23,26
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-2,6-20,24,27-48
+  s_5ec1f0062000b1::t_81d0436139c108 3-5,25
+src/test/java/com/boletopay/balance/adapter/in/messaging/BalanceCommandListenerIT.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-137
+src/main/java/com/boletopay/balance/adapter/out/persistence/SpringDataAccountRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-21
+src/main/java/com/boletopay/balance/adapter/out/persistence/JpaAccountRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-29
+src/main/java/com/boletopay/balance/application/service/BalanceQueriesService.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-21,23-30,32-38
+  s_5ec1f0062000b1::t_81d0436139c108 22,31
+src/test/java/com/boletopay/balance/application/service/BalanceIT.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-15,19-137
+  s_5ec1f0062000b1::t_b02043a8c4fe49 16-18
+src/main/java/com/boletopay/balance/application/port/in/CaptureReservationUseCase.java
+  s_5ec1f0062000b1::t_81d0436139c108 1-8
+src/main/java/com/boletopay/balance/adapter/out/persistence/JpaReservationRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-55
+src/main/java/com/boletopay/balance/application/service/ReleaseReservationService.java
+  s_5ec1f0062000b1::t_a7449866a3465d 6
+  s_5ec1f0062000b1::t_81d0436139c108 31
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-5,7-30,32-43
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessReservationStatusQuery.java
+  s_5ec1f0062000b1::t_81d0436139c108 3,13,15
+src/main/java/com/boletopay/balance/application/port/in/ReleaseReservationUseCase.java
+  s_5ec1f0062000b1::t_81d0436139c108 1-8
+src/main/java/com/boletopay/balance/adapter/out/persistence/AccountEntity.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-19
+src/test/java/com/boletopay/ArchitectureTest.java
+  s_5ec1f0062000b1::t_6a5721f40eced4 29,178-180
+src/main/java/com/boletopay/balance/application/port/out/AccountRepository.java
+  s_5ec1f0062000b1::t_3dd33b8d75c0f5 1-11
+src/main/java/com/boletopay/balance/application/port/in/BalanceQueriesUseCase.java
+  s_5ec1f0062000b1::t_81d0436139c108 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4ae5334d9e87556a16215e15dac93dbe08b88d6",
+  "prompts": {},
+  "sessions": {
+    "s_5ec1f0062000b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0059de37-0cdc-48d1-8f37-efedeb86817d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
