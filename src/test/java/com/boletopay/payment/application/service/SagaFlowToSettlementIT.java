@@ -1,6 +1,5 @@
 package com.boletopay.payment.application.service;
 
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -37,7 +36,7 @@ class SagaFlowToSettlementIT extends IntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired SagaRepository sagas;
-    @Autowired SagaOrchestratorUseCase orchestrator;
+    @Autowired SagaOrchestratorService orchestrator;
 
     private final RestClient http = RestClient.builder()
             .baseUrl("http://localhost:" + PORT)

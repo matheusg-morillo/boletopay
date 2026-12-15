@@ -31,8 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The only writer of {@code saga} and {@code saga_transition}. Built in {@code PaymentConfig}. Each public method is a
  * transaction boundary, so callers in other classes must go through the injected bean (the Spring proxy).
+ * <p>
+ * Only {@link #handle} is an inbound port. {@link #start}, {@link #apply} and {@link #recordInconclusive} are the
+ * saga engine shared by the payment use cases, which depend on this class directly.
  */
 public class SagaOrchestratorService implements SagaOrchestratorUseCase {
+
+    public record StartResult(UUID workflowId, boolean created) {}
 
     private static final Logger log = LoggerFactory.getLogger(SagaOrchestratorService.class);
 
@@ -51,7 +56,6 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         this.clock = clock;
     }
 
-    @Override
     @Transactional
     public StartResult start(String idempotencyKey, String payerAccountId, ParsedBoleto boleto) {
         String hash = hash(boleto.barcode() + "|" + payerAccountId);
@@ -71,7 +75,6 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         return new StartResult(id, true);
     }
 
-    @Override
     @Transactional
     public void apply(UUID sagaId, Trigger trigger) {
         Optional<Saga> locked = sagas.lockById(sagaId);
@@ -161,7 +164,6 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         sagas.recordTransition(sagaId, state, state, event.getClass().getSimpleName(), now());
     }
 
-    @Override
     @Transactional
     public void recordInconclusive(UUID sagaId) {
         Optional<Saga> locked = sagas.lockById(sagaId);

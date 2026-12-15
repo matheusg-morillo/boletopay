@@ -1,7 +1,6 @@
 package com.boletopay.payment.application.service;
 
 import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import com.boletopay.payment.application.port.out.CancelOutcome;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.application.port.out.SettlementStatusGateway;
@@ -25,12 +24,12 @@ public class ReconcileSettlementsService implements ReconcileSettlementsUseCase 
     public record Settings(Duration staleAfter, Duration lease, int batch) {}
 
     private final SagaRepository sagas;
-    private final SagaOrchestratorUseCase orchestrator;
+    private final SagaOrchestratorService orchestrator;
     private final SettlementStatusGateway settlement;
     private final Settings settings;
     private final Clock clock;
 
-    public ReconcileSettlementsService(SagaRepository sagas, SagaOrchestratorUseCase orchestrator, SettlementStatusGateway settlement,
+    public ReconcileSettlementsService(SagaRepository sagas, SagaOrchestratorService orchestrator, SettlementStatusGateway settlement,
             Settings settings, Clock clock) {
         this.sagas = sagas;
         this.orchestrator = orchestrator;

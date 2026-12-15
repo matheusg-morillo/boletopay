@@ -2,7 +2,6 @@ package com.boletopay.payment.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
@@ -17,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class SagaOrchestratorIT extends IntegrationTest {
 
     @Autowired SagaRepository sagas;
-    @Autowired SagaOrchestratorUseCase orchestrator;
+    @Autowired SagaOrchestratorService orchestrator;
 
     @Test
     void inconclusiveBacksOffExponentiallyAfterEnteringUnknown() {

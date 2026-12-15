@@ -2,7 +2,6 @@ package com.boletopay.payment.application.service;
 
 import com.boletopay.payment.application.port.in.PaymentRejectedException;
 import com.boletopay.payment.application.port.in.PaymentRejection;
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import com.boletopay.payment.application.port.in.StartPaymentCommand;
 import com.boletopay.payment.application.port.in.StartPaymentUseCase;
 import com.boletopay.payment.application.port.out.AccountDirectory;
@@ -14,17 +13,17 @@ import org.springframework.stereotype.Service;
 
 /**
  * Validates a payment request and starts its saga. Not transactional itself: the idempotency row, saga row and
- * ValidateBarcode outbox row commit together inside {@link SagaOrchestratorUseCase#start}, called on the orchestrator bean.
+ * ValidateBarcode outbox row commit together inside {@link SagaOrchestratorService#start}, called on the orchestrator bean.
  */
 @Service
 public class StartPaymentService implements StartPaymentUseCase {
 
     private final BoletoParser parser;
     private final AccountDirectory accounts;
-    private final SagaOrchestratorUseCase orchestrator;
+    private final SagaOrchestratorService orchestrator;
     private final SagaRepository sagas;
 
-    public StartPaymentService(BoletoParser parser, AccountDirectory accounts, SagaOrchestratorUseCase orchestrator,
+    public StartPaymentService(BoletoParser parser, AccountDirectory accounts, SagaOrchestratorService orchestrator,
             SagaRepository sagas) {
         this.parser = parser;
         this.accounts = accounts;

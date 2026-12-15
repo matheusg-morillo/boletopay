@@ -9,7 +9,6 @@ import com.boletopay.balance.application.port.in.ReleaseReservationUseCase;
 import com.boletopay.balance.application.port.out.ReservationRepository;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.payment.domain.saga.Saga;
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.Trigger;
@@ -40,7 +39,7 @@ class ReconciliationIT extends IntegrationTest {
     private static final long AMOUNT_HAPPY = 15_000;
 
     @Autowired ReconcileSettlementsUseCase job;
-    @Autowired SagaOrchestratorUseCase orchestrator;
+    @Autowired SagaOrchestratorService orchestrator;
     @Autowired SagaRepository sagas;
     @Autowired ReservationRepository reservations;
     @Autowired ReleaseReservationUseCase balance;
