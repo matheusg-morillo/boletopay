@@ -15,7 +15,7 @@ import com.boletopay.payment.application.InquireBoleto;
 import com.boletopay.payment.domain.boleto.BoletoParser;
 import com.boletopay.payment.infrastructure.adapter.MockBeneficiarioRegistry;
 import com.boletopay.payment.infrastructure.web.ApiExceptionHandler;
-import com.boletopay.shared.infrastructure.ClockConfig;
+import com.boletopay.shared.config.ClockConfig;
 import com.boletopay.support.BoletoTestFactory;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.RealBoletoSamples;

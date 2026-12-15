@@ -9,7 +9,7 @@ import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.Transition;
 import com.boletopay.payment.domain.saga.TransitionTable;
 import com.boletopay.payment.domain.saga.Trigger;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

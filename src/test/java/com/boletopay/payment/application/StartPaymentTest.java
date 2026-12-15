@@ -9,7 +9,7 @@ import com.boletopay.payment.domain.saga.IdempotencyRepository;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.support.BoletoTestFactory;
 import com.boletopay.support.DemoBoletos;

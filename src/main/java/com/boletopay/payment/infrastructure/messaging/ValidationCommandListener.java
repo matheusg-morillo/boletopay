@@ -1,7 +1,7 @@
 package com.boletopay.payment.infrastructure.messaging;
 
 import com.boletopay.payment.application.ValidateBarcode;
-import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

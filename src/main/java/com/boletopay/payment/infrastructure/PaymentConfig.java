@@ -8,7 +8,7 @@ import com.boletopay.payment.domain.saga.IdempotencyRepository;
 import com.boletopay.payment.domain.saga.SagaRepository;
 import com.boletopay.payment.infrastructure.scheduling.ReconciliationProperties;
 import com.boletopay.payment.infrastructure.scheduling.SagaProperties;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

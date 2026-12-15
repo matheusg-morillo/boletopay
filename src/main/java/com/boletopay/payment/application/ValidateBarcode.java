@@ -3,7 +3,7 @@ package com.boletopay.payment.application;
 import com.boletopay.payment.domain.boleto.BoletoParser;
 import com.boletopay.payment.domain.boleto.InvalidBoletoException;
 import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

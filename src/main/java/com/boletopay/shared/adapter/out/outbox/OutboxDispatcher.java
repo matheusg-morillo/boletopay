@@ -1,5 +1,6 @@
-package com.boletopay.shared.infrastructure.outbox;
+package com.boletopay.shared.adapter.out.outbox;
 
+import com.boletopay.shared.config.OutboxProperties;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;

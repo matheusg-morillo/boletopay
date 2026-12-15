@@ -3,7 +3,7 @@ package com.boletopay.balance.infrastructure.messaging;
 import com.boletopay.balance.application.CaptureReservation;
 import com.boletopay.balance.application.ReleaseReservation;
 import com.boletopay.balance.application.ReserveBalance;
-import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.Topics;
 import org.slf4j.Logger;

@@ -5,7 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.boletopay.payment.application.ReconcileSettlements;
 import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;
-import com.boletopay.shared.infrastructure.outbox.OutboxWriter;
+import com.boletopay.shared.adapter.out.outbox.OutboxWriter;
 import com.boletopay.payment.domain.saga.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.support.DemoBoletos;

@@ -1,9 +1,10 @@
-package com.boletopay.shared.infrastructure.outbox;
+package com.boletopay.shared.adapter.out.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.adapter.kafka.MessageCodec;
+import com.boletopay.shared.config.OutboxProperties;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.SagaMessage.BalanceReserved;
 import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;

@@ -19,6 +19,9 @@ class ArchitectureTest {
     private static final String ROOT = "com.boletopay.";
     private static final List<String> CONTEXTS = List.of("payment", "balance", "settlement");
 
+    /** Contexts already on the ports-and-adapters layout. Grows one entry per migration commit. */
+    private static final List<String> MIGRATED = List.of("shared");
+
     private static final String[] DOMAIN_FORBIDDEN = {
             "org.springframework..", "org.apache.kafka..", "com.fasterxml..", "jakarta..",
             "io.github.resilience4j..", "io.swagger..", "java.sql..", "javax.sql.."};
@@ -67,6 +70,72 @@ class ArchitectureTest {
                             .check(classes);
                 }
             }
+        }
+    }
+
+    @ArchTest
+    static void domainIsPure(JavaClasses classes) {
+        for (String ctx : MIGRATED) {
+            String c = ROOT + ctx + ".";
+            classes()
+                    .that().resideInAPackage(c + "domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", c + "domain..", ROOT + "shared.domain..")
+                    .allowEmptyShould(true)
+                    .check(classes);
+        }
+    }
+
+    @ArchTest
+    static void applicationNeverSeesAdaptersOrConfig(JavaClasses classes) {
+        for (String ctx : MIGRATED) {
+            String c = ROOT + ctx + ".";
+            noClasses()
+                    .that().resideInAPackage(c + "application..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage(c + "adapter..", c + "config..", ROOT + "*.adapter..")
+                    .allowEmptyShould(true)
+                    .check(classes);
+        }
+    }
+
+    @ArchTest
+    static void inboundAdaptersUsePortsOnly(JavaClasses classes) {
+        for (String ctx : MIGRATED) {
+            String c = ROOT + ctx + ".";
+            noClasses()
+                    .that().resideInAPackage(c + "adapter.in..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage(c + "application.service..", c + "adapter.out..")
+                    .allowEmptyShould(true)
+                    .check(classes);
+        }
+    }
+
+    @ArchTest
+    static void onlyConfigSeesServices(JavaClasses classes) {
+        for (String ctx : MIGRATED) {
+            String c = ROOT + ctx + ".";
+            noClasses()
+                    .that().resideOutsideOfPackages(c + "config..", c + "application.service..")
+                    .should().dependOnClassesThat().resideInAPackage(c + "application.service..")
+                    .allowEmptyShould(true)
+                    .check(classes);
+        }
+    }
+
+    @ArchTest
+    static void migratedContextsUseLayout(JavaClasses classes) {
+        for (String ctx : MIGRATED) {
+            String c = ROOT + ctx + ".";
+            classes()
+                    .that().resideInAPackage(ROOT + ctx + "..")
+                    .should().resideInAnyPackage(
+                            c + "domain..", c + "application.port.in..", c + "application.port.out..",
+                            c + "application.service..", c + "adapter.in..", c + "adapter.out..",
+                            c + "adapter.kafka..", c + "config..", c + "messaging..")
+                    .allowEmptyShould(true)
+                    .check(classes);
         }
     }
 

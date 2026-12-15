@@ -4,7 +4,7 @@ import com.boletopay.balance.domain.AccountRepository;
 import com.boletopay.balance.domain.Reservation;
 import com.boletopay.balance.domain.ReservationRepository;
 import com.boletopay.balance.domain.ReservationStatus;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;

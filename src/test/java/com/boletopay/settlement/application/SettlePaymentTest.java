@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.application.port.SettlementProvider;
 import com.boletopay.settlement.infrastructure.SettlementProperties;

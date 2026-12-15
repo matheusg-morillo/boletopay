@@ -1,7 +1,7 @@
 package com.boletopay.settlement.application;
 
 import com.boletopay.shared.messaging.SagaMessage;
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.application.port.CallProtection;
 import com.boletopay.settlement.application.port.SettlementProvider;

@@ -1,4 +1,4 @@
-package com.boletopay.shared.infrastructure.kafka;
+package com.boletopay.shared.adapter.kafka;
 
 import com.boletopay.shared.messaging.SagaMessage;
 

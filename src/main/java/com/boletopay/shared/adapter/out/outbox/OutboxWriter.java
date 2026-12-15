@@ -1,7 +1,7 @@
-package com.boletopay.shared.infrastructure.outbox;
+package com.boletopay.shared.adapter.out.outbox;
 
-import com.boletopay.shared.application.EventPublisher;
-import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.application.port.out.EventPublisher;
+import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.Topics;
 import java.time.Clock;

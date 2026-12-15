@@ -1,6 +1,6 @@
 package com.boletopay.support;
 
-import com.boletopay.shared.application.EventPublisher;
+import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
 import java.util.List;
 import java.util.UUID;

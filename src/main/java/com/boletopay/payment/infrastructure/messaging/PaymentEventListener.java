@@ -1,7 +1,7 @@
 package com.boletopay.payment.infrastructure.messaging;
 
 import com.boletopay.payment.application.SagaOrchestrator;
-import com.boletopay.shared.infrastructure.kafka.MessageCodec;
+import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;

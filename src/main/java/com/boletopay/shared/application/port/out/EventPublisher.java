@@ -1,4 +1,4 @@
-package com.boletopay.shared.application;
+package com.boletopay.shared.application.port.out;
 
 import com.boletopay.shared.messaging.SagaMessage;
 import java.util.UUID;
