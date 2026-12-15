@@ -63,13 +63,13 @@ class ArchitectureTest {
                         .and().resideOutsideOfPackage(ROOT + x + ".adapter.out..")
                         .should().dependOnClassesThat().resideInAPackage(other)
                         .check(classes);
-                // X's outbound adapters reach Y only through its inbound ports and domain types.
+                // X's outbound adapters reach Y only through its inbound ports.
                 noClasses()
                         .that().resideInAPackage(ROOT + x + ".adapter.out..")
                         .should().dependOnClassesThat(
                                 JavaClass.Predicates.resideInAPackage(other)
-                                        .and(JavaClass.Predicates.resideOutsideOfPackages(
-                                                ROOT + y + ".application.port.in..", ROOT + y + ".domain..")))
+                                        .and(JavaClass.Predicates.resideOutsideOfPackage(
+                                                ROOT + y + ".application.port.in..")))
                         .allowEmptyShould(true)
                         .check(classes);
             }

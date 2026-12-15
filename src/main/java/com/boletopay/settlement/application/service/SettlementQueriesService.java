@@ -1,9 +1,9 @@
 package com.boletopay.settlement.application.service;
 
-import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.application.port.in.SettlementQueriesUseCase;
-import com.boletopay.settlement.domain.CancelResult;
-import com.boletopay.settlement.domain.QueryResult;
+import com.boletopay.settlement.application.port.in.SettlementQueryUnavailableException;
+import com.boletopay.settlement.application.port.out.SettlementProvider;
+import com.boletopay.settlement.domain.SettlementUnavailableException;
 import org.springframework.stereotype.Service;
 
 /** Unprotected passthrough to the provider, as reconciliation uses it. */
@@ -17,12 +17,20 @@ public class SettlementQueriesService implements SettlementQueriesUseCase {
     }
 
     @Override
-    public QueryResult query(String key) {
-        return provider.query(key);
+    public QueryOutcome query(String key) {
+        try {
+            return QueryOutcome.valueOf(provider.query(key).name());
+        } catch (SettlementUnavailableException e) {
+            throw new SettlementQueryUnavailableException(e.getMessage(), e);
+        }
     }
 
     @Override
-    public CancelResult cancel(String key) {
-        return provider.cancel(key);
+    public CancelOutcome cancel(String key) {
+        try {
+            return CancelOutcome.valueOf(provider.cancel(key).name());
+        } catch (SettlementUnavailableException e) {
+            throw new SettlementQueryUnavailableException(e.getMessage(), e);
+        }
     }
 }

@@ -5,7 +5,7 @@ import com.boletopay.payment.application.port.out.SettlementStatus;
 import com.boletopay.payment.application.port.out.SettlementStatusGateway;
 import com.boletopay.payment.application.port.out.SettlementUnreachableException;
 import com.boletopay.settlement.application.port.in.SettlementQueriesUseCase;
-import com.boletopay.settlement.domain.SettlementUnavailableException;
+import com.boletopay.settlement.application.port.in.SettlementQueryUnavailableException;
 import org.springframework.stereotype.Component;
 
 /** Answers {@link SettlementStatusGateway} from the settlement context, translating its enums and exception. */
@@ -22,7 +22,7 @@ public class InProcessSettlementStatusGateway implements SettlementStatusGateway
     public SettlementStatus query(String key) {
         try {
             return SettlementStatus.valueOf(settlement.query(key).name());
-        } catch (SettlementUnavailableException e) {
+        } catch (SettlementQueryUnavailableException e) {
             throw new SettlementUnreachableException(e.getMessage(), e);
         }
     }
@@ -31,7 +31,7 @@ public class InProcessSettlementStatusGateway implements SettlementStatusGateway
     public CancelOutcome cancel(String key) {
         try {
             return CancelOutcome.valueOf(settlement.cancel(key).name());
-        } catch (SettlementUnavailableException e) {
+        } catch (SettlementQueryUnavailableException e) {
             throw new SettlementUnreachableException(e.getMessage(), e);
         }
     }
