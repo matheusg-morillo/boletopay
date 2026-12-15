@@ -1,4 +1,4 @@
-outbox: { poll-interval: 50ms, send-timeout: 1s }
+outbox: { poll-interval: 50ms, send-timeout: 1s, poller: { enabled: false } }   # PausableOutboxPoller schedules instead
 settlement: { timeout: 300ms, retry: { initial-backoff: 20ms } }
 mock-settlement: { hang: 800ms }
 reconciliation: { enabled: false }   # ITs call runOnce() themselves

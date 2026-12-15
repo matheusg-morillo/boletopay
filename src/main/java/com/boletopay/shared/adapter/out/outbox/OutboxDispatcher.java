@@ -12,8 +12,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.locks.ReentrantLock;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.errors.RecordBatchTooLargeException;
@@ -21,11 +19,9 @@ import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,9 +55,6 @@ public class OutboxDispatcher {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final OutboxProperties props;
-    private final AtomicBoolean paused = new AtomicBoolean(false);
-    // Held by the scheduled path for a whole cycle so pause() can wait for an in-flight one.
-    private final ReentrantLock scheduledCycle = new ReentrantLock();
 
     public OutboxDispatcher(
             NamedParameterJdbcTemplate jdbc,
@@ -76,39 +69,9 @@ public class OutboxDispatcher {
         this.props = props;
     }
 
-    /** Returns only after any scheduled cycle already in flight has finished. */
-    public void pause() {
-        paused.set(true);
-        scheduledCycle.lock();
-        scheduledCycle.unlock();
-    }
-
-    public void resume() {
-        paused.set(false);
-    }
-
-    // Spring 6.1 does not parse "200ms" in fixedDelayString, so convert with Boot's DurationStyle.
-    @Scheduled(
-            fixedDelayString =
-                    "#{T(org.springframework.boot.convert.DurationStyle).detectAndParse('${outbox.poll-interval:200ms}').toMillis()}")
-    void poll() {
-        scheduledCycle.lock();
-        try {
-            if (paused.get()) {
-                return;
-            }
-            dispatchOnce();
-        } catch (DataAccessException | IllegalStateException e) {
-            log.warn("Outbox dispatch cycle failed: {}", e.toString());
-        } finally {
-            scheduledCycle.unlock();
-        }
-    }
-
     /**
      * One cycle in one transaction: lock, select heads, send all, wait for acks, update rows, commit.
-     * Returns the number of rows published. (TransactionTemplate rather than @Transactional because the
-     * scheduled wrapper calls this method on the same instance, which would bypass the proxy.)
+     * Returns the number of rows published. Scheduled by {@link OutboxPoller}.
      */
     public int dispatchOnce() {
         Integer published = tx.execute(status -> cycle());

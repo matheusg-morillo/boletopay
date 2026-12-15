@@ -79,7 +79,7 @@ class BalanceCommandListenerIT extends IntegrationTest {
     @Test
     void ignoresValidationCommands() {
         // Hold the outbox so each hop is released by hand and the saga cannot race ahead to RESERVE.
-        dispatcher.pause();
+        poller.pause();
         String acc = newAccount(100_000);
         UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
@@ -118,7 +118,7 @@ class BalanceCommandListenerIT extends IntegrationTest {
         }
 
         // Release RESERVE: the balance group still does its own job exactly once.
-        dispatcher.resume();
+        poller.resume();
         await().atMost(Duration.ofSeconds(30)).until(() -> reservations(id) == 1);
     }
 

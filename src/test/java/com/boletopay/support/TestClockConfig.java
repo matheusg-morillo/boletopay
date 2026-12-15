@@ -1,6 +1,7 @@
 package com.boletopay.support;
 
 import com.boletopay.settlement.adapter.out.http.HttpSettlementProvider;
+import com.boletopay.shared.adapter.out.outbox.OutboxDispatcher;
 import com.boletopay.shared.adapter.out.outbox.OutboxWriter;
 import java.time.Instant;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -25,5 +26,10 @@ public class TestClockConfig {
     @Primary
     FaultInjectingEventPublisher faultInjectingEventPublisher(OutboxWriter writer) {
         return new FaultInjectingEventPublisher(writer);
+    }
+
+    @Bean
+    PausableOutboxPoller pausableOutboxPoller(OutboxDispatcher dispatcher) {
+        return new PausableOutboxPoller(dispatcher);
     }
 }

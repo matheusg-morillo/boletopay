@@ -175,7 +175,7 @@ class ReconciliationIT extends IntegrationTest {
     @Test
     void resendSkippedWhileSettlePaymentStillUnsent() {
         UUID id = parked77(newAccount(100_000));
-        dispatcher.pause();
+        poller.pause();
         try {
             orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
             orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
@@ -186,7 +186,7 @@ class ReconciliationIT extends IntegrationTest {
                     Integer.class, id)).isEqualTo(1);
             assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
         } finally {
-            dispatcher.resume();
+            poller.resume();
         }
     }
 

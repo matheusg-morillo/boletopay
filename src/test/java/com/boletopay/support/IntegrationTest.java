@@ -47,6 +47,9 @@ public abstract class IntegrationTest {
     protected OutboxDispatcher dispatcher;
 
     @Autowired
+    protected PausableOutboxPoller poller;
+
+    @Autowired
     protected FaultInjectingEventPublisher publisherFaults;
 
     @BeforeEach
@@ -55,7 +58,7 @@ public abstract class IntegrationTest {
         faults.unreachable.set(false);
         faults.queryGates.values().forEach(java.util.concurrent.CountDownLatch::countDown);
         faults.queryGates.clear();
-        dispatcher.resume();
+        poller.resume();
         publisherFaults.reset();
     }
 

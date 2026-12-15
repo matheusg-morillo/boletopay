@@ -45,12 +45,12 @@ class OutboxDispatcherIT extends IntegrationTest {
 
     @BeforeEach
     void pause() {
-        dispatcher.pause();
+        poller.pause();
     }
 
     @AfterEach
     void resume() {
-        dispatcher.resume();
+        poller.resume();
     }
 
     @Test
