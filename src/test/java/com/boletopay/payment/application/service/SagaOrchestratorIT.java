@@ -1,42 +1,32 @@
 package com.boletopay.payment.application.service;
 
-import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
-import com.boletopay.payment.domain.saga.Saga;
+import com.boletopay.payment.application.port.in.SagaOrchestratorUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
+import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
-import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.payment.domain.saga.Trigger;
-import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
-import java.time.Duration;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
-import org.springframework.web.client.RestClient;
 
 class SagaOrchestratorIT extends IntegrationTest {
 
     @Autowired SagaRepository sagas;
     @Autowired SagaOrchestratorUseCase orchestrator;
 
-    private final RestClient http = RestClient.builder().baseUrl("http://localhost:" + PORT).build();
-
     @Test
     void inconclusiveBacksOffExponentiallyAfterEnteringUnknown() {
-        JsonNode body = http.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .body(Map.of("code", DemoBoletos.HAPPY_150_00, "payerAccountId", newAccount(1_000_000)))
-                .retrieve().body(JsonNode.class);
-        UUID id = UUID.fromString(body.get("workflowId").asText());
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(
-                sagas.history(id).stream().map(TransitionRecord::to)).contains(SagaState.SETTLEMENT_SENT));
+        // Inserted directly, not started over HTTP: a real payment keeps settling in the background, and its
+        // confirmation could move the saga to DONE between the calls below.
+        UUID id = UUID.randomUUID();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "SETTLE", "0", 15_000, "ACC", "stl-" + id, 0, 0,
+                null, now.plusSeconds(1800), now.minusSeconds(60), now.minusSeconds(30)));
 
         orchestrator.apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
         Saga s = sagas.findById(id).orElseThrow();
@@ -59,7 +49,7 @@ class SagaOrchestratorIT extends IntegrationTest {
     @Test
     void inconclusiveIsNoOpOnTerminalSaga() {
         UUID id = UUID.randomUUID();
-        java.time.Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         sagas.insert(new Saga(id, SagaState.DONE, null, "SETTLEMENT_CONFIRMED", "0", 100, "ACC", "stl-" + id, 2, 0,
                 now.minusSeconds(60), now.plusSeconds(1800), now.minusSeconds(120), now.minusSeconds(30)));
         Saga before = sagas.findById(id).orElseThrow();
