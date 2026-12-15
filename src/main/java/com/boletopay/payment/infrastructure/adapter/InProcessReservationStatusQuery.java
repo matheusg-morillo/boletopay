@@ -1,6 +1,6 @@
 package com.boletopay.payment.infrastructure.adapter;
 
-import com.boletopay.balance.application.BalanceQueries;
+import com.boletopay.balance.application.port.in.BalanceQueriesUseCase;
 import com.boletopay.payment.application.port.ReservationStatusQuery;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class InProcessReservationStatusQuery implements ReservationStatusQuery {
 
-    private final BalanceQueries balance;
+    private final BalanceQueriesUseCase balance;
 
-    public InProcessReservationStatusQuery(BalanceQueries balance) {
+    public InProcessReservationStatusQuery(BalanceQueriesUseCase balance) {
         this.balance = balance;
     }
 

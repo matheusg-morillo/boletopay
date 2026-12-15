@@ -1,4 +1,4 @@
-package com.boletopay.balance.infrastructure.persistence;
+package com.boletopay.balance.adapter.out.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

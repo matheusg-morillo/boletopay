@@ -1,4 +1,4 @@
-package com.boletopay.balance.infrastructure.persistence;
+package com.boletopay.balance.adapter.out.persistence;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

@@ -1,4 +1,4 @@
-package com.boletopay.balance.infrastructure.persistence;
+package com.boletopay.balance.adapter.out.persistence;
 
 import com.boletopay.balance.domain.ReservationStatus;
 import java.time.Instant;

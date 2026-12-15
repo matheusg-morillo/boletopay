@@ -1,4 +1,4 @@
-package com.boletopay.balance.domain;
+package com.boletopay.balance.application.port.out;
 
 public interface AccountRepository {
 

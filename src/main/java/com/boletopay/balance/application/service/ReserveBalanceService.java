@@ -1,8 +1,9 @@
-package com.boletopay.balance.application;
+package com.boletopay.balance.application.service;
 
-import com.boletopay.balance.domain.AccountRepository;
+import com.boletopay.balance.application.port.in.ReserveBalanceUseCase;
+import com.boletopay.balance.application.port.out.AccountRepository;
+import com.boletopay.balance.application.port.out.ReservationRepository;
 import com.boletopay.balance.domain.Reservation;
-import com.boletopay.balance.domain.ReservationRepository;
 import com.boletopay.balance.domain.ReservationStatus;
 import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
@@ -13,14 +14,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ReserveBalance {
+public class ReserveBalanceService implements ReserveBalanceUseCase {
 
     private final AccountRepository accounts;
     private final ReservationRepository reservations;
     private final EventPublisher outbox;
     private final Clock clock;
 
-    public ReserveBalance(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
+    public ReserveBalanceService(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
             Clock clock) {
         this.accounts = accounts;
         this.reservations = reservations;
@@ -28,6 +29,7 @@ public class ReserveBalance {
         this.clock = clock;
     }
 
+    @Override
     @Transactional
     public void reserve(SagaMessage.ReserveBalance cmd) {
         Optional<Reservation> existing = reservations.findBySagaId(cmd.sagaId());

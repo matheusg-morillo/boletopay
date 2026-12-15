@@ -1,5 +1,6 @@
-package com.boletopay.balance.domain;
+package com.boletopay.balance.application.port.out;
 
+import com.boletopay.balance.domain.Reservation;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

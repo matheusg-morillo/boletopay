@@ -1,6 +1,6 @@
 package com.boletopay.payment.infrastructure.adapter;
 
-import com.boletopay.balance.application.BalanceQueries;
+import com.boletopay.balance.application.port.in.BalanceQueriesUseCase;
 import com.boletopay.payment.application.port.AccountDirectory;
 import org.springframework.stereotype.Component;
 
@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class InProcessAccountDirectory implements AccountDirectory {
 
-    private final BalanceQueries balance;
+    private final BalanceQueriesUseCase balance;
 
-    public InProcessAccountDirectory(BalanceQueries balance) {
+    public InProcessAccountDirectory(BalanceQueriesUseCase balance) {
         this.balance = balance;
     }
 

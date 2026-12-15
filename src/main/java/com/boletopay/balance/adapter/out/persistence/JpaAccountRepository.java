@@ -1,6 +1,6 @@
-package com.boletopay.balance.infrastructure.persistence;
+package com.boletopay.balance.adapter.out.persistence;
 
-import com.boletopay.balance.domain.AccountRepository;
+import com.boletopay.balance.application.port.out.AccountRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository

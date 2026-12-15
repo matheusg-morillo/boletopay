@@ -1,4 +1,4 @@
-package com.boletopay.balance.application;
+package com.boletopay.balance.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -13,9 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class BalanceIT extends IntegrationTest {
 
-    @Autowired com.boletopay.balance.application.ReserveBalance reserveBalance;
-    @Autowired com.boletopay.balance.application.CaptureReservation captureReservation;
-    @Autowired com.boletopay.balance.application.ReleaseReservation releaseReservation;
+    @Autowired com.boletopay.balance.application.port.in.ReserveBalanceUseCase reserveBalance;
+    @Autowired com.boletopay.balance.application.port.in.CaptureReservationUseCase captureReservation;
+    @Autowired com.boletopay.balance.application.port.in.ReleaseReservationUseCase releaseReservation;
     @Autowired JdbcTemplate jdbc;
 
     private String status(UUID sagaId) {

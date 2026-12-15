@@ -1,8 +1,8 @@
-package com.boletopay.balance.infrastructure.messaging;
+package com.boletopay.balance.adapter.in.messaging;
 
-import com.boletopay.balance.application.CaptureReservation;
-import com.boletopay.balance.application.ReleaseReservation;
-import com.boletopay.balance.application.ReserveBalance;
+import com.boletopay.balance.application.port.in.CaptureReservationUseCase;
+import com.boletopay.balance.application.port.in.ReleaseReservationUseCase;
+import com.boletopay.balance.application.port.in.ReserveBalanceUseCase;
 import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.Topics;
@@ -18,12 +18,12 @@ public class BalanceCommandListener {
     private static final Logger log = LoggerFactory.getLogger(BalanceCommandListener.class);
 
     private final MessageCodec codec;
-    private final ReserveBalance reserve;
-    private final CaptureReservation capture;
-    private final ReleaseReservation release;
+    private final ReserveBalanceUseCase reserve;
+    private final CaptureReservationUseCase capture;
+    private final ReleaseReservationUseCase release;
 
-    public BalanceCommandListener(MessageCodec codec, ReserveBalance reserve, CaptureReservation capture,
-            ReleaseReservation release) {
+    public BalanceCommandListener(MessageCodec codec, ReserveBalanceUseCase reserve, CaptureReservationUseCase capture,
+            ReleaseReservationUseCase release) {
         this.codec = codec;
         this.reserve = reserve;
         this.capture = capture;

@@ -1,7 +1,7 @@
-package com.boletopay.balance.infrastructure.persistence;
+package com.boletopay.balance.adapter.out.persistence;
 
 import com.boletopay.balance.domain.Reservation;
-import com.boletopay.balance.domain.ReservationRepository;
+import com.boletopay.balance.application.port.out.ReservationRepository;
 import com.boletopay.balance.domain.ReservationStatus;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;

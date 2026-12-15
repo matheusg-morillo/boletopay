@@ -26,7 +26,7 @@ class ArchitectureTest {
     private static final List<String> CONTEXTS = List.of("payment", "balance", "settlement");
 
     /** Contexts already on the ports-and-adapters layout. Grows one entry per migration commit. */
-    private static final List<String> MIGRATED = List.of("shared", "settlement");
+    private static final List<String> MIGRATED = List.of("shared", "settlement", "balance");
 
     private static final String[] DOMAIN_FORBIDDEN = {
             "org.springframework..", "org.apache.kafka..", "com.fasterxml..", "jakarta..",
@@ -175,7 +175,9 @@ class ArchitectureTest {
                     ROOT + "settlement.domain..", ROOT + "settlement.application..",
                     ROOT + "settlement.infrastructure..",
                     ROOT + "settlement.application.port..", ROOT + "settlement.application.service..",
-                    ROOT + "settlement.adapter..", ROOT + "settlement.config..");
+                    ROOT + "settlement.adapter..", ROOT + "settlement.config..",
+                    ROOT + "balance.application.port..", ROOT + "balance.application.service..",
+                    ROOT + "balance.adapter..");
 
     @ArchTest
     static final ArchRule nobodyUsesTheMockProvider = noClasses()
