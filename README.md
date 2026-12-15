@@ -123,7 +123,7 @@ Grey boxes are mocked. Both external systems are in-process fakes; their boundar
 
 ### Bounded contexts
 
-The code is split into three bounded contexts plus a shared kernel and a mock provider. Each context has `domain`, `application` and `infrastructure` packages under `com.boletopay`. Domain holds rules with no framework types. Application holds use cases and the ports they need. Infrastructure holds the Spring, JDBC, Kafka and HTTP adapters.
+The code is split into three bounded contexts plus a shared kernel and a mock provider. Each context has `domain`, `application` and `infrastructure` packages under `com.boletopay`. Domain holds rules with no framework types. Application holds use cases and the ports they need. Infrastructure holds the Spring, JPA, JDBC, Kafka and HTTP adapters.
 
 | Context | Owns (data) | Owns (behaviour) |
 |---|---|---|
