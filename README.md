@@ -149,7 +149,7 @@ com.boletopay.payment
 └── infrastructure
     ├── web               PaymentController, BoletoController
     ├── messaging         PaymentEventListener, ValidationCommandListener
-    ├── persistence       JdbcSagaRepository, JdbcIdempotencyRepository
+    ├── persistence       JpaSagaRepository, JpaIdempotencyRepository
     ├── scheduling        ReconciliationScheduler
     └── adapter           InProcessAccountDirectory,
                           InProcessReservationStatusQuery,
