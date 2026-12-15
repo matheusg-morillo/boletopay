@@ -1,6 +1,5 @@
 package com.boletopay.payment.adapter.in.web;
 
-import com.boletopay.payment.application.port.out.BeneficiarioRegistry;
 import com.boletopay.payment.domain.boleto.BoletoType;
 import com.boletopay.payment.domain.boleto.ParsedBoleto;
 import com.boletopay.shared.domain.Masking;
@@ -27,7 +26,7 @@ public record InquiryResponse(
 
     public record Beneficiario(String name, String document, Source source) {}
 
-    public static InquiryResponse from(ParsedBoleto b, BeneficiarioRegistry.Beneficiario ben) {
+    public static InquiryResponse from(ParsedBoleto b, com.boletopay.payment.domain.boleto.Beneficiario ben) {
         Amount amount = b.amountIsMonetary() && b.amountCents() != null
                 ? new Amount(BigDecimal.valueOf(b.amountCents(), 2).toPlainString(), "BRL", Source.COMPUTED, null)
                 : new Amount(null, "BRL", Source.NOT_AVAILABLE,

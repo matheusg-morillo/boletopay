@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.boleto.BoletoParser;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -49,7 +50,7 @@ class SagaEndToEndIT extends IntegrationTest {
     }
 
     private List<SagaState> toStates(UUID id) {
-        return sagas.history(id).stream().map(SagaRepository.TransitionRecord::to).toList();
+        return sagas.history(id).stream().map(TransitionRecord::to).toList();
     }
 
     @Test

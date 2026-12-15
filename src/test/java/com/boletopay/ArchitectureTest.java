@@ -108,7 +108,8 @@ class ArchitectureTest {
             noClasses()
                     .that().resideInAPackage(c + "adapter.in..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage(c + "application.service..", c + "adapter.out..")
+                    .resideInAnyPackage(ROOT + "*.application.port.out..", ROOT + "*.application.service..",
+                            ROOT + "*.adapter.out..")
                     .allowEmptyShould(true)
                     .check(classes);
         }

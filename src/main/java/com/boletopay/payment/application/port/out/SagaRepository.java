@@ -2,6 +2,7 @@ package com.boletopay.payment.application.port.out;
 
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -9,8 +10,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface SagaRepository {
-
-    record TransitionRecord(SagaState from, SagaState to, String trigger, Instant at) {}
 
     void insert(Saga s);
 

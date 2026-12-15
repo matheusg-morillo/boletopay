@@ -1,6 +1,7 @@
 package com.boletopay.payment.adapter.out.beneficiario;
 
 import com.boletopay.payment.application.port.out.BeneficiarioRegistry;
+import com.boletopay.payment.domain.boleto.Beneficiario;
 import com.boletopay.payment.domain.boleto.ParsedBoleto;
 import org.springframework.stereotype.Component;
 

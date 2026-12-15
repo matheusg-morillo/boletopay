@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.payment.domain.saga.Trigger;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
@@ -35,7 +36,7 @@ class SagaOrchestratorIT extends IntegrationTest {
                 .retrieve().body(JsonNode.class);
         UUID id = UUID.fromString(body.get("workflowId").asText());
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(
-                sagas.history(id).stream().map(SagaRepository.TransitionRecord::to)).contains(SagaState.SETTLEMENT_SENT));
+                sagas.history(id).stream().map(TransitionRecord::to)).contains(SagaState.SETTLEMENT_SENT));
 
         orchestrator.apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
         Saga s = sagas.findById(id).orElseThrow();

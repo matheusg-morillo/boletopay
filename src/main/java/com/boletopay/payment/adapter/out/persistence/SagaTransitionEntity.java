@@ -1,7 +1,7 @@
 package com.boletopay.payment.adapter.out.persistence;
 
-import com.boletopay.payment.application.port.out.SagaRepository.TransitionRecord;
 import com.boletopay.payment.domain.saga.SagaState;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

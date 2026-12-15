@@ -1,6 +1,6 @@
 package com.boletopay.payment.adapter.in.web;
 
-import com.boletopay.payment.application.port.out.SagaRepository.TransitionRecord;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
