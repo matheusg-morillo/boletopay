@@ -123,7 +123,7 @@ Grey boxes are mocked. Both external systems are in-process fakes; their boundar
 
 ### Bounded contexts
 
-The code is split into three bounded contexts plus a shared kernel and a mock provider. Each context has `domain`, `application` and `infrastructure` packages under `com.boletopay`. Domain holds rules with no framework types. Application holds use cases and the ports they need. Infrastructure holds the Spring, JPA, JDBC, Kafka and HTTP adapters.
+The code is split into three bounded contexts plus a shared kernel and a mock provider. Each context follows the ports and adapters layout under `com.boletopay`. `domain` holds rules with no framework types. `application` holds `port/in` (use case interfaces such as `StartPaymentUseCase`), `port/out` (what the core needs, such as `AccountDirectory`) and `service` (the use case implementations, such as `StartPaymentService`). `adapter/in` holds the web, messaging and scheduling entry points. `adapter/out` holds the JPA, JDBC, Kafka and HTTP implementations of the outbound ports. `config` wires the services as Spring beans.
 
 | Context | Owns (data) | Owns (behaviour) |
 |---|---|---|
@@ -140,28 +140,37 @@ One context as a package map:
 com.boletopay.payment
 ├── domain
 │   ├── boleto            BoletoParser, CheckDigits, ParsedBoleto
-│   └── saga              Saga, SagaState, TransitionTable, SagaRepository
+│   └── saga              Saga, SagaState, TransitionTable
 ├── application
-│   ├── StartPayment, InquireBoleto, GetPaymentStatus, ValidateBarcode
-│   ├── SagaOrchestrator, ReconcileSettlements
-│   └── port              AccountDirectory, ReservationStatusQuery,
-│                         SettlementStatusGateway, BeneficiarioRegistry
-└── infrastructure
-    ├── web               PaymentController, BoletoController
-    ├── messaging         PaymentEventListener, ValidationCommandListener
-    ├── persistence       JpaSagaRepository, JpaIdempotencyRepository
-    ├── scheduling        ReconciliationScheduler
-    └── adapter           InProcessAccountDirectory,
-                          InProcessReservationStatusQuery,
-                          InProcessSettlementStatusGateway,
-                          MockBeneficiarioRegistry
+│   ├── port
+│   │   ├── in            StartPaymentUseCase, InquireBoletoUseCase,
+│   │   │                 GetPaymentStatusUseCase, ValidateBarcodeUseCase,
+│   │   │                 SagaOrchestratorUseCase, ReconcileSettlementsUseCase
+│   │   └── out           SagaRepository, IdempotencyRepository, AccountDirectory,
+│   │                     ReservationStatusQuery, SettlementStatusGateway,
+│   │                     BeneficiarioRegistry
+│   └── service           StartPaymentService, InquireBoletoService,
+│                         GetPaymentStatusService, ValidateBarcodeService,
+│                         SagaOrchestratorService, ReconcileSettlementsService
+├── adapter
+│   ├── in
+│   │   ├── web           PaymentController, BoletoController
+│   │   ├── messaging     PaymentEventListener, ValidationCommandListener
+│   │   └── scheduling    ReconciliationScheduler
+│   └── out
+│       ├── persistence   JpaSagaRepository, JpaIdempotencyRepository
+│       ├── balance       InProcessAccountDirectory,
+│       │                 InProcessReservationStatusQuery
+│       ├── settlement    InProcessSettlementStatusGateway
+│       └── beneficiario  MockBeneficiarioRegistry
+└── config                PaymentConfig, SagaProperties, ReconciliationProperties
 ```
 
-**Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`, `SettlementStatusGateway`). The `InProcess*` adapters in `payment/infrastructure/adapter` implement them by calling `balance.application.BalanceQueries` and `settlement.application.SettlementQueries`. `ArchitectureTest` enforces the rule. An adapter may use another context's application and domain types and never its infrastructure. Domain and application code never reference another context.
+**Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`, `SettlementStatusGateway`). The `InProcess*` adapters in `payment/adapter/out` implement them by calling `balance.application.port.in.BalanceQueriesUseCase` and `settlement.application.port.in.SettlementQueriesUseCase`. `ArchitectureTest` enforces the rule. An outbound adapter may use another context's `port/in` and `domain` types and nothing else. Domain, application, inbound adapters and config never reference another context.
 
 **Consumer groups.** `payment.commands` is read by two groups, `payment-validation` and `balance`, each handling only its own message types (see the topology table). A dedicated `balance.commands` topic is the cleaner end state after a split. It is not built.
 
-**Path to separate services.** The system is deployed as one artifact today. Each context becomes a service by swapping the in-process adapters in `infrastructure/adapter` for HTTP clients, giving balance its own database and each service its own outbox. Ports, use cases and domain code stay as they are.
+**Path to separate services.** The system is deployed as one artifact today. Each context becomes a service by swapping the in-process adapters in `adapter/out` for HTTP clients, giving balance its own database and each service its own outbox. Ports, use cases and domain code stay as they are.
 
 ### C4 level 1: system context
 
@@ -1121,7 +1130,7 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spri
 
 | Test | What it checks |
 |---|---|
-| `ArchitectureTest` | Domain packages use no framework or driver types (Spring, Kafka, Jackson, Jakarta, Resilience4j, JDBC). Application packages use no adapter technology (Spring web, JDBC and Kafka, Jackson, Resilience4j) and never reference an `infrastructure` package. Contexts meet only through `infrastructure/adapter`, and never through another context's infrastructure. No class lives outside the context packages. Nothing outside `mockprovider` depends on it. No cycles between contexts. |
+| `ArchitectureTest` | Domain packages depend only on the JDK and `shared.domain`. Application packages use no adapter technology (Spring web, JDBC and Kafka, Jackson, Resilience4j) and never reference an `adapter` or `config` package. Inbound adapters call use cases only through `port/in` and never touch services or outbound adapters. Only `config` sees `application/service`. Contexts meet only through an outbound adapter calling another context's `port/in` or `domain`. Every class lives in a ports and adapters package. Nothing outside `mockprovider` depends on it. No cycles between contexts. |
 | `StartPaymentTest` | `StartPayment` runs against in-memory fakes with no Spring context: an unknown account is rejected before any saga exists, a replay with the same body returns the original workflow, reuse with a different body is rejected, a reference-quantity boleto is rejected. |
 | `StartPaymentIT` | The saga row and the outbox row commit in one transaction (`sagaAndOutboxCommitTogether`). |
 | `PaymentRejectionMappingTest` | Every `PaymentRejection` maps to the original HTTP status and reason. |

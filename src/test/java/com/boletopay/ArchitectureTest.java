@@ -15,32 +15,34 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
- * Enforces the hexagonal layout. The legacy rules fail if the packages they target are empty. The per-context
- * rules loop over {@code MIGRATED}: {@code domainIsPure} and {@code migratedContextsUseLayout} fail on an empty
- * match (a typo in {@code MIGRATED}); the others tolerate contexts that have no matching classes.
+ * Enforces the ports and adapters layout. Every context is split into {@code domain}, {@code application}
+ * ({@code port.in}, {@code port.out}, {@code service}), {@code adapter.in}, {@code adapter.out} and {@code config}.
+ * <ul>
+ *   <li>{@code domainIsPure}: domain code depends only on the JDK, its own domain and {@code shared.domain}.</li>
+ *   <li>{@code applicationNeverSeesAdaptersOrConfig} and {@code applicationHasNoAdapterTech}: the application
+ *       layer reaches no adapter, no config and no framework or driver technology.</li>
+ *   <li>{@code inboundAdaptersUsePortsOnly}: inbound adapters call use cases through {@code port.in}, never a
+ *       service or an outbound adapter.</li>
+ *   <li>{@code onlyConfigSeesServices}: only {@code config} (and the services themselves) touch a service class.</li>
+ *   <li>{@code contextsMeetOnlyThroughPorts}: domain, application, inbound adapters and config never reach another
+ *       context. An outbound adapter reaches another context only through its {@code port.in} or {@code domain}.</li>
+ *   <li>{@code layoutIsPortsAndAdapters}: every class lives in one of the layout packages.</li>
+ *   <li>{@code nobodyUsesTheMockProvider} and {@code noCyclesBetweenContexts}.</li>
+ * </ul>
+ * The per-context rules loop over every context and fail on an empty match only where a context must have
+ * classes ({@code domainIsPure}, {@code layoutIsPortsAndAdapters}).
  */
 @AnalyzeClasses(packages = "com.boletopay", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
     private static final String ROOT = "com.boletopay.";
-    private static final List<String> CONTEXTS = List.of("payment", "balance", "settlement");
-
-    /** Contexts already on the ports-and-adapters layout. Grows one entry per migration commit. */
-    private static final List<String> MIGRATED = List.of("shared", "settlement", "balance", "payment");
-
-    private static final String[] DOMAIN_FORBIDDEN = {
-            "org.springframework..", "org.apache.kafka..", "com.fasterxml..", "jakarta..",
-            "io.github.resilience4j..", "io.swagger..", "java.sql..", "javax.sql.."};
+    private static final List<String> BOUNDED_CONTEXTS = List.of("payment", "balance", "settlement");
+    private static final List<String> CONTEXTS = List.of("payment", "balance", "settlement", "shared");
 
     private static final String[] APPLICATION_FORBIDDEN = {
             "org.springframework.jdbc..", "org.springframework.kafka..", "org.springframework.web..",
             "org.springframework.http..", "org.apache.kafka..", "com.fasterxml..",
-            "io.github.resilience4j..", "io.swagger..", "jakarta..", "..infrastructure.."};
-
-    @ArchTest
-    static final ArchRule domainIsFrameworkFree = noClasses()
-            .that().resideInAPackage("..domain..")
-            .should().dependOnClassesThat().resideInAnyPackage(DOMAIN_FORBIDDEN);
+            "io.github.resilience4j..", "io.swagger..", "jakarta..", "..adapter.."};
 
     @ArchTest
     static final ArchRule applicationHasNoAdapterTech = noClasses()
@@ -48,59 +50,35 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAnyPackage(APPLICATION_FORBIDDEN);
 
     @ArchTest
-    static void contextsOnlyMeetThroughAdapters(JavaClasses classes) {
-        for (String x : CONTEXTS) {
-            for (String y : CONTEXTS) {
+    static void contextsMeetOnlyThroughPorts(JavaClasses classes) {
+        for (String x : BOUNDED_CONTEXTS) {
+            for (String y : BOUNDED_CONTEXTS) {
                 if (x.equals(y)) {
                     continue;
                 }
                 String other = ROOT + y + "..";
-                // The core of X never sees Y at all.
+                // Outside its outbound adapters, X never sees Y at all.
                 noClasses()
-                        .that().resideInAnyPackage(ROOT + x + ".domain..", ROOT + x + ".application..")
+                        .that().resideInAPackage(ROOT + x + "..")
+                        .and().resideOutsideOfPackage(ROOT + x + ".adapter.out..")
                         .should().dependOnClassesThat().resideInAPackage(other)
                         .check(classes);
-                if (MIGRATED.contains(x)) {
-                    // Inbound adapters and config never reach another context.
-                    noClasses()
-                            .that().resideInAnyPackage(ROOT + x + ".adapter.in..", ROOT + x + ".config..")
-                            .should().dependOnClassesThat().resideInAPackage(other)
-                            .allowEmptyShould(true)
-                            .check(classes);
-                    // Outbound adapters reach another context only through its inbound ports and domain types.
-                    noClasses()
-                            .that().resideInAPackage(ROOT + x + ".adapter.out..")
-                            .should().dependOnClassesThat(
-                                    JavaClass.Predicates.resideInAPackage(other)
-                                            .and(JavaClass.Predicates.resideOutsideOfPackages(
-                                                    ROOT + y + ".application.port.in..", ROOT + y + ".domain..")))
-                            .allowEmptyShould(true)
-                            .check(classes);
-                }
-                // Only X's infrastructure.adapter package may reach Y ...
-                if (classes.stream().anyMatch(c -> c.getPackageName().startsWith(ROOT + x + ".infrastructure"))) {
-                    noClasses()
-                            .that().resideInAPackage(ROOT + x + ".infrastructure..")
-                            .and().resideOutsideOfPackage(ROOT + x + ".infrastructure.adapter..")
-                            .should().dependOnClassesThat().resideInAPackage(other)
-                            .check(classes);
-                }
-                // ... and then never into Y's infrastructure (Y's application and domain types are fine).
-                // Only contexts that have an adapter package (payment) are subject to this one.
-                String adapters = ROOT + x + ".infrastructure.adapter..";
-                if (classes.stream().anyMatch(c -> c.getPackageName().startsWith(ROOT + x + ".infrastructure.adapter"))) {
-                    noClasses()
-                            .that().resideInAPackage(adapters)
-                            .should().dependOnClassesThat().resideInAPackage(ROOT + y + ".infrastructure..")
-                            .check(classes);
-                }
+                // X's outbound adapters reach Y only through its inbound ports and domain types.
+                noClasses()
+                        .that().resideInAPackage(ROOT + x + ".adapter.out..")
+                        .should().dependOnClassesThat(
+                                JavaClass.Predicates.resideInAPackage(other)
+                                        .and(JavaClass.Predicates.resideOutsideOfPackages(
+                                                ROOT + y + ".application.port.in..", ROOT + y + ".domain..")))
+                        .allowEmptyShould(true)
+                        .check(classes);
             }
         }
     }
 
     @ArchTest
     static void domainIsPure(JavaClasses classes) {
-        for (String ctx : MIGRATED) {
+        for (String ctx : CONTEXTS) {
             String c = ROOT + ctx + ".";
             classes()
                     .that().resideInAPackage(c + "domain..")
@@ -112,7 +90,7 @@ class ArchitectureTest {
 
     @ArchTest
     static void applicationNeverSeesAdaptersOrConfig(JavaClasses classes) {
-        for (String ctx : MIGRATED) {
+        for (String ctx : CONTEXTS) {
             String c = ROOT + ctx + ".";
             noClasses()
                     .that().resideInAPackage(c + "application..")
@@ -125,7 +103,7 @@ class ArchitectureTest {
 
     @ArchTest
     static void inboundAdaptersUsePortsOnly(JavaClasses classes) {
-        for (String ctx : MIGRATED) {
+        for (String ctx : CONTEXTS) {
             String c = ROOT + ctx + ".";
             noClasses()
                     .that().resideInAPackage(c + "adapter.in..")
@@ -138,7 +116,7 @@ class ArchitectureTest {
 
     @ArchTest
     static void onlyConfigSeesServices(JavaClasses classes) {
-        for (String ctx : MIGRATED) {
+        for (String ctx : CONTEXTS) {
             String c = ROOT + ctx + ".";
             noClasses()
                     .that().resideOutsideOfPackages(c + "config..", c + "application.service..")
@@ -149,36 +127,19 @@ class ArchitectureTest {
     }
 
     @ArchTest
-    static void migratedContextsUseLayout(JavaClasses classes) {
-        for (String ctx : MIGRATED) {
+    static void layoutIsPortsAndAdapters(JavaClasses classes) {
+        List<String> allowed = new ArrayList<>(List.of("com.boletopay", ROOT + "mockprovider..",
+                ROOT + "shared.messaging..", ROOT + "shared.adapter.kafka.."));
+        for (String ctx : CONTEXTS) {
             String c = ROOT + ctx + ".";
-            List<String> allowed = new ArrayList<>(List.of(
+            allowed.addAll(List.of(
                     c + "domain..", c + "application.port.in..", c + "application.port.out..",
                     c + "application.service..", c + "adapter.in..", c + "adapter.out..", c + "config.."));
-            if (ctx.equals("shared")) {
-                allowed.addAll(List.of(c + "adapter.kafka..", c + "messaging.."));
-            }
-            classes()
-                    .that().resideInAPackage(ROOT + ctx + "..")
-                    .should().resideInAnyPackage(allowed.toArray(String[]::new))
-                    .check(classes);
         }
+        classes()
+                .should().resideInAnyPackage(allowed.toArray(String[]::new))
+                .check(classes);
     }
-
-    @ArchTest
-    static final ArchRule legacyPackagesAreEmpty = classes()
-            .should().resideInAnyPackage(
-                    "com.boletopay",
-                    ROOT + "shared..", ROOT + "mockprovider..",
-                    ROOT + "payment.domain..", ROOT + "payment.application..", ROOT + "payment.infrastructure..",
-                    ROOT + "balance.domain..", ROOT + "balance.application..", ROOT + "balance.infrastructure..",
-                    ROOT + "settlement.domain..", ROOT + "settlement.application..",
-                    ROOT + "settlement.infrastructure..",
-                    ROOT + "settlement.application.port..", ROOT + "settlement.application.service..",
-                    ROOT + "settlement.adapter..", ROOT + "settlement.config..",
-                    ROOT + "balance.application.port..", ROOT + "balance.application.service..",
-                    ROOT + "balance.adapter..",
-                    ROOT + "payment.adapter..", ROOT + "payment.config..");
 
     @ArchTest
     static final ArchRule nobodyUsesTheMockProvider = noClasses()
