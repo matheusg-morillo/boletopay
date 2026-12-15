@@ -1,5 +1,6 @@
 package com.boletopay;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -59,11 +60,21 @@ class ArchitectureTest {
                         .that().resideInAnyPackage(ROOT + x + ".domain..", ROOT + x + ".application..")
                         .should().dependOnClassesThat().resideInAPackage(other)
                         .check(classes);
-                // A migrated context has no cross-context adapters yet: nothing in it reaches Y.
                 if (MIGRATED.contains(x)) {
+                    // Inbound adapters and config never reach another context.
                     noClasses()
-                            .that().resideInAnyPackage(ROOT + x + ".adapter..", ROOT + x + ".config..")
+                            .that().resideInAnyPackage(ROOT + x + ".adapter.in..", ROOT + x + ".config..")
                             .should().dependOnClassesThat().resideInAPackage(other)
+                            .allowEmptyShould(true)
+                            .check(classes);
+                    // Outbound adapters reach another context only through its inbound ports and domain types.
+                    noClasses()
+                            .that().resideInAPackage(ROOT + x + ".adapter.out..")
+                            .should().dependOnClassesThat(
+                                    JavaClass.Predicates.resideInAPackage(other)
+                                            .and(JavaClass.Predicates.resideOutsideOfPackages(
+                                                    ROOT + y + ".application.port.in..", ROOT + y + ".domain..")))
+                            .allowEmptyShould(true)
                             .check(classes);
                 }
                 // Only X's infrastructure.adapter package may reach Y ...
