@@ -1,0 +1,56 @@
+src/test/java/com/boletopay/support/IntegrationTest.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 4
+src/main/java/com/boletopay/settlement/application/service/SettlementQueriesService.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-28
+src/main/java/com/boletopay/payment/infrastructure/adapter/InProcessSettlementStatusGateway.java
+  s_5ec1f0062000b1::t_cb63973207790d 7,15,17
+src/main/java/com/boletopay/settlement/application/port/in/SettlePaymentUseCase.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-8
+src/test/java/com/boletopay/support/FaultInjectingSettlementProvider.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 4,7
+src/main/java/com/boletopay/settlement/adapter/out/http/HttpSettlementProvider.java
+  s_5ec1f0062000b1::t_a439fd9c4bd202 3
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-2,4-62
+src/main/java/com/boletopay/settlement/application/port/out/CallProtection.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-8
+src/test/java/com/boletopay/settlement/adapter/out/http/SettlementResilienceTest.java
+  s_5ec1f0062000b1::t_746295de15f5fc 3
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-2,4-44
+src/test/java/com/boletopay/settlement/application/service/SettlePaymentServiceTest.java
+  s_5ec1f0062000b1::t_cb63973207790d 32,41
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-31,33-40,42-93
+src/main/java/com/boletopay/settlement/config/SettlementProperties.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-28
+src/main/java/com/boletopay/settlement/application/service/SettlePaymentService.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-49
+src/main/java/com/boletopay/settlement/application/port/in/SettlementQueriesUseCase.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-11
+src/main/java/com/boletopay/settlement/application/port/out/SettlementProvider.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-13
+src/test/java/com/boletopay/ArchitectureTest.java
+  s_5ec1f0062000b1::t_ec8783ef76dec2 9,16-20,28,144-149,152,165-167
+  s_5ec1f0062000b1::t_de572e96f7f12d 62-68,70-76
+src/test/java/com/boletopay/support/TestClockConfig.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 3
+src/main/java/com/boletopay/settlement/adapter/in/messaging/SettlementCommandListener.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-39
+src/main/java/com/boletopay/settlement/adapter/out/http/SettlementResilience.java
+  s_5ec1f0062000b1::t_56f57d1dd22470 1-2,4-52
+  s_5ec1f0062000b1::t_a439fd9c4bd202 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfb12c6c1af1f113a2f1d349887ed5ad543ba5eb",
+  "prompts": {},
+  "sessions": {
+    "s_5ec1f0062000b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0059de37-0cdc-48d1-8f37-efedeb86817d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
