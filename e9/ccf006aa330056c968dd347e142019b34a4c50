@@ -1,0 +1,20 @@
+docs/superpowers/plans/2026-12-15-ports-and-adapters-layout.md
+  s_5ec1f0062000b1::t_843c64e4ddbb34 60,62,85,112,141,178
+  s_5ec1f0062000b1::t_10115bb0ec614c 1-59,61,63-84,86-111,113-140,142-177,179-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9ccf006aa330056c968dd347e142019b34a4c50",
+  "prompts": {},
+  "sessions": {
+    "s_5ec1f0062000b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0059de37-0cdc-48d1-8f37-efedeb86817d",
+        "model": "unknown"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
