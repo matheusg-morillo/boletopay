@@ -1,0 +1,52 @@
+src/main/java/com/boletopay/payment/application/port/in/GetPaymentStatusUseCase.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 4,11
+src/main/java/com/boletopay/payment/application/port/in/InquireBoletoUseCase.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 3,8
+src/main/java/com/boletopay/payment/adapter/out/persistence/JpaSagaRepository.java
+  s_5ec1f0062000b1::t_4604309bf6f779 6
+src/test/java/com/boletopay/payment/application/service/SagaEndToEndIT.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 53
+  s_5ec1f0062000b1::t_4604309bf6f779 9
+src/main/java/com/boletopay/payment/application/port/out/SagaRepository.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 5
+src/main/java/com/boletopay/payment/adapter/in/web/PaymentStatusResponse.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 3
+src/test/java/com/boletopay/payment/application/service/SagaFlowToSettlementIT.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 56
+  s_5ec1f0062000b1::t_4604309bf6f779 10
+src/test/java/com/boletopay/ArchitectureTest.java
+  s_5ec1f0062000b1::t_042893714c6b22 111-112
+src/test/java/com/boletopay/payment/application/service/SagaOrchestratorIT.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 39
+  s_5ec1f0062000b1::t_4604309bf6f779 10
+src/main/java/com/boletopay/payment/adapter/out/beneficiario/MockBeneficiarioRegistry.java
+  s_5ec1f0062000b1::t_4604309bf6f779 4
+src/test/java/com/boletopay/payment/application/service/StartPaymentServiceTest.java
+  s_5ec1f0062000b1::t_4604309bf6f779 15
+src/main/java/com/boletopay/payment/domain/saga/TransitionRecord.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 1-5
+src/main/java/com/boletopay/payment/adapter/in/web/InquiryResponse.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 29
+src/main/java/com/boletopay/payment/application/port/out/BeneficiarioRegistry.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 3
+src/main/java/com/boletopay/payment/domain/boleto/Beneficiario.java
+  s_5ec1f0062000b1::t_f0a3e3d32b9fcb 1-3
+src/main/java/com/boletopay/payment/adapter/out/persistence/SagaTransitionEntity.java
+  s_5ec1f0062000b1::t_620f53ed7c35a8 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47d7ac0c69e0eb769eb89d06f6f8e487cdc4e0ee",
+  "prompts": {},
+  "sessions": {
+    "s_5ec1f0062000b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0059de37-0cdc-48d1-8f37-efedeb86817d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
