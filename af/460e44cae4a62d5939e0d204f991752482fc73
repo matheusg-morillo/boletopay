@@ -1,0 +1,25 @@
+src/test/java/com/boletopay/shared/adapter/out/outbox/OutboxDispatcherIT.java
+  s_551d18348b53c4::t_f517f705b54e10 40-41
+  s_551d18348b53c4::t_f9cc6055d87fd0 53-55
+  s_551d18348b53c4::t_c37ad6e5245f07 223-292,295-332
+  s_551d18348b53c4::t_9639f8ac4c1187 16-17,24-29
+  s_551d18348b53c4::t_cc335df811c7de 333
+src/main/java/com/boletopay/shared/adapter/out/outbox/OutboxDispatcher.java
+  s_551d18348b53c4::t_9ba0e7fc6c976f 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "af460e44cae4a62d5939e0d204f991752482fc73",
+  "prompts": {},
+  "sessions": {
+    "s_551d18348b53c4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca17faf9-03e9-4b40-94b8-0fbd8b90150e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
