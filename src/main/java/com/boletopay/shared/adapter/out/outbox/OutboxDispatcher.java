@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class OutboxDispatcher {
     private static final Logger log = LoggerFactory.getLogger(OutboxDispatcher.class);
-    private static final long ADVISORY_LOCK_KEY = 4242;
+    static final long ADVISORY_LOCK_KEY = 4242;
     private static final Duration MAX_BACKOFF = Duration.ofSeconds(60);
 
     // Oldest unsent row per saga, only when that head row is PENDING and due.

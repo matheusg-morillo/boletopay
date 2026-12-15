@@ -13,12 +13,20 @@ import com.boletopay.shared.messaging.SagaMessage.SettlePayment;
 import com.boletopay.shared.messaging.Topics;
 import com.boletopay.support.IntegrationTest;
 import com.github.dockerjava.api.DockerClient;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -29,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
@@ -40,6 +50,9 @@ class OutboxDispatcherIT extends IntegrationTest {
     @Autowired MessageCodec codec;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
+    @Autowired DataSource dataSource;
+    @Autowired NamedParameterJdbcTemplate namedJdbc;
+    @Autowired KafkaTemplate<String, String> kafka;
 
     private final UUID sagaId = UUID.randomUUID();
 
@@ -207,7 +220,116 @@ class OutboxDispatcherIT extends IntegrationTest {
         assertThat(consume(Topics.PAYMENT_EVENTS, sagaId, 1)).isNotEmpty();
     }
 
+    @Test
+    void skipsTheCycleWhileAnotherInstanceHoldsTheLock() throws Exception {
+        append(new BalanceReserved(sagaId));
+        long rowId = ids(sagaId).get(0);
+
+        // Another instance mid-cycle, as Postgres sees it: a separate session holding the lock in an open transaction.
+        try (Connection otherInstance = dataSource.getConnection()) {
+            otherInstance.setAutoCommit(false);
+            try (Statement st = otherInstance.createStatement()) {
+                st.execute("SELECT pg_advisory_xact_lock(" + OutboxDispatcher.ADVISORY_LOCK_KEY + ")");
+            }
+
+            assertThat(dispatcher.dispatchOnce()).isZero();
+            assertThat(status(rowId)).isEqualTo("PENDING");
+
+            otherInstance.rollback();
+        }
+
+        dispatcher.dispatchOnce();
+        assertThat(status(rowId)).isEqualTo("PUBLISHED");
+    }
+
+    @Test
+    void concurrentInstancesPublishEachRowOnceAndInOrder() throws Exception {
+        int instances = 4;
+        List<UUID> sagas = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            sagas.add(UUID.randomUUID());
+        }
+        tx.executeWithoutResult(s -> sagas.forEach(saga -> {
+            writer.append(new ReserveBalance(saga, "ACC-001", 1));
+            writer.append(new ReserveBalance(saga, "ACC-001", 2));
+        }));
+
+        // Each dispatcher stands for one replica: its own object, all sharing one database and one broker.
+        ExecutorService pool = Executors.newFixedThreadPool(instances);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> runs = new ArrayList<>();
+        try {
+            for (int i = 0; i < instances; i++) {
+                OutboxDispatcher instance = new OutboxDispatcher(namedJdbc, kafka, tx, clock, props);
+                runs.add(pool.submit(() -> {
+                    start.await();
+                    long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+                    while (unsent(sagas) > 0 && System.nanoTime() < deadline) {
+                        instance.dispatchOnce();
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> run : runs) {
+                run.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(unsent(sagas)).isZero();
+        Map<String, List<SagaMessage>> bySaga = new java.util.HashMap<>();
+        for (ConsumerRecord<String, String> r : consumeAll(Topics.PAYMENT_COMMANDS, sagas, 2 * sagas.size())) {
+            bySaga.computeIfAbsent(r.key(), k -> new ArrayList<>()).add(codec.decode(r.value()));
+        }
+        for (UUID saga : sagas) {
+            assertThat(bySaga.get(saga.toString()))
+                    .as("saga %s", saga)
+                    .containsExactly(new ReserveBalance(saga, "ACC-001", 1), new ReserveBalance(saga, "ACC-001", 2));
+        }
+    }
+
     // ---- helpers ----
+
+    private int unsent(List<UUID> sagas) {
+        return jdbc.queryForObject(
+                "select count(*) from outbox where saga_id = any(?) and status <> 'PUBLISHED'",
+                Integer.class,
+                (Object) sagas.toArray(UUID[]::new));
+    }
+
+    /**
+     * Records of the given sagas. Keeps polling for a quiet second after the expected count arrives, so a
+     * duplicate published late is still caught.
+     */
+    private List<ConsumerRecord<String, String>> consumeAll(String topic, List<UUID> sagas, int expected) {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        sagas.forEach(s -> keys.add(s.toString()));
+        Map<String, Object> cfg = Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka().getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        List<ConsumerRecord<String, String>> out = new ArrayList<>();
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(cfg)) {
+            consumer.subscribe(List.of(topic));
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            long quietUntil = Long.MAX_VALUE;
+            while (System.nanoTime() < Math.min(deadline, quietUntil)) {
+                for (ConsumerRecord<String, String> r : consumer.poll(Duration.ofMillis(200))) {
+                    if (keys.contains(r.key())) {
+                        out.add(r);
+                    }
+                }
+                if (out.size() >= expected && quietUntil == Long.MAX_VALUE) {
+                    quietUntil = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+                }
+            }
+        }
+        return out;
+    }
 
     private List<ConsumerRecord<String, String>> distinctByEventId(List<ConsumerRecord<String, String>> records) {
         Map<String, ConsumerRecord<String, String>> byId = new java.util.LinkedHashMap<>();
