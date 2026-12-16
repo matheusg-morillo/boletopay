@@ -289,6 +289,9 @@ class ReconciliationIT extends IntegrationTest {
 
         assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
         assertThat(reservationStatus(id)).isEqualTo("HELD");
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'CancelSettlement'",
+                Integer.class, id)).isZero();
     }
 
     @Test

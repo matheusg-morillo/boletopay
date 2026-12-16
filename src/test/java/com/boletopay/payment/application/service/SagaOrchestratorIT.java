@@ -160,7 +160,7 @@ class SagaOrchestratorIT extends IntegrationTest {
         assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
         assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
         assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
-        assertThat(s.attempts()).isEqualTo(3);
+        assertThat(s.attempts()).isZero();
         assertThat(outboxCount(id, "SettlePayment")).isZero();
     }
 
@@ -210,6 +210,37 @@ class SagaOrchestratorIT extends IntegrationTest {
         assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
         assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
         assertThat(outboxCount(id, "SettlePayment")).isEqualTo(1);
+        assertThat(s.resendCount()).isZero();
+    }
+
+    @Test
+    void inFlightWhileWaitingRestartsBackoff() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, deadlineAhead());
+        var unreachable = new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.UNREACHABLE);
+        var inFlight = new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT);
+
+        orchestrator.handle(unreachable);
+        assertThat(sagas.findById(id).orElseThrow().attempts()).isEqualTo(1);
+        orchestrator.handle(inFlight);
+        assertThat(sagas.findById(id).orElseThrow().attempts()).isZero();
+        orchestrator.handle(unreachable);
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.attempts()).isEqualTo(1);
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(10));
+    }
+
+    @Test
+    void acceptanceFromUnknownRestartsBackoff() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_UNKNOWN, deadlineAhead(), 3);
+
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.attempts()).isZero();
     }
 
     @Test

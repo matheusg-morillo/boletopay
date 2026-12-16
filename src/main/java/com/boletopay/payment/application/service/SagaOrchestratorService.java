@@ -116,6 +116,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         }
         if (trigger == Trigger.SETTLEMENT_ACCEPTED) {
             nextAttemptAt = now.plus(pollInterval);
+            attempts = 0;
         }
         if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
             resendCount++;
@@ -225,8 +226,9 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
                 if (state == SagaState.SETTLEMENT_UNKNOWN) {
                     apply(sagaId, Trigger.SETTLEMENT_ACCEPTED);
                 } else {
-                    // Fixed poll, no backoff: settlement has the payment and is still working on it.
-                    sagas.update(withSchedule(saga, saga.attempts(), now.plus(pollInterval), now));
+                    // Fixed poll, no backoff: settlement answered and is still working on it, so the
+                    // consecutive-failure backoff restarts.
+                    sagas.update(withSchedule(saga, 0, now.plus(pollInterval), now));
                 }
             }
             case NEVER_SEEN -> {
@@ -243,7 +245,12 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
                 }
                 apply(sagaId, Trigger.SETTLEMENT_NOT_SEEN);
             }
-            case UNREACHABLE -> recordInconclusive(sagaId);
+            case UNREACHABLE -> {
+                if (!now.isBefore(saga.deadlineAt())) {
+                    log.error("Saga {} past deadline, settlement unreachable, funds held", sagaId);
+                }
+                recordInconclusive(sagaId);
+            }
         }
     }
 
