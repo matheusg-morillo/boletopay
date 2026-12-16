@@ -1,0 +1,43 @@
+src/main/java/com/boletopay/payment/adapter/in/web/PaymentController.java
+  s_0eadbd316ac26e::t_c892c988911a6f 27-28,30-33,35-42,44-47,49-59,61-65
+  s_90237bf60821f7::t_7093e237aa84fb 3-5
+src/main/java/com/boletopay/payment/adapter/in/web/dto/PaymentRequest.java
+  s_0eadbd316ac26e::t_c892c988911a6f 5-6
+  s_90237bf60821f7::t_8ca2aa789d4220 1-4
+src/main/java/com/boletopay/payment/adapter/in/web/BoletoController.java
+  s_0eadbd316ac26e::t_c892c988911a6f 16,18-20,22-30
+  s_90237bf60821f7::t_7093e237aa84fb 3
+src/main/java/com/boletopay/payment/adapter/in/web/dto/PaymentStatusResponse.java
+  s_0eadbd316ac26e::t_c892c988911a6f 9-18
+  s_90237bf60821f7::t_8ca2aa789d4220 1-8
+src/main/java/com/boletopay/payment/adapter/in/web/dto/InquiryResponse.java
+  s_90237bf60821f7::t_8ca2aa789d4220 1-10,50
+  s_0eadbd316ac26e::t_c892c988911a6f 11-49
+src/main/java/com/boletopay/payment/adapter/in/web/dto/PaymentAccepted.java
+  s_90237bf60821f7::t_8ca2aa789d4220 1-4
+  s_0eadbd316ac26e::t_c892c988911a6f 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7480e72225d38a2b4271cbf04bc4eac9a12c07e",
+  "prompts": {},
+  "sessions": {
+    "s_0eadbd316ac26e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1832239-4563-441e-b9ad-219d91b4f427",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    },
+    "s_90237bf60821f7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0380b916-14be-4589-a029-f68d5ba376bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
