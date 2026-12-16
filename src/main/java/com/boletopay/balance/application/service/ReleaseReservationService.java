@@ -15,29 +15,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReleaseReservationService implements ReleaseReservationUseCase {
 
-    private final AccountRepository accounts;
-    private final ReservationRepository reservations;
-    private final EventPublisher outbox;
-    private final Clock clock;
+  private final AccountRepository accounts;
+  private final ReservationRepository reservations;
+  private final EventPublisher outbox;
+  private final Clock clock;
 
-    public ReleaseReservationService(AccountRepository accounts, ReservationRepository reservations, EventPublisher outbox,
-            Clock clock) {
-        this.accounts = accounts;
-        this.reservations = reservations;
-        this.outbox = outbox;
-        this.clock = clock;
-    }
+  public ReleaseReservationService(AccountRepository accounts, ReservationRepository reservations,
+      EventPublisher outbox,
+      Clock clock) {
+    this.accounts = accounts;
+    this.reservations = reservations;
+    this.outbox = outbox;
+    this.clock = clock;
+  }
 
-    @Override
-    @Transactional
-    public void release(SagaMessage.ReleaseReservation cmd) {
-        Optional<Reservation> r = reservations.findBySagaId(cmd.sagaId());
-        if (r.isEmpty()) {
-            return;
-        }
-        if (reservations.release(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
-            accounts.credit(r.get().accountId(), r.get().amountCents());
-            outbox.append(new SagaMessage.ReservationReleased(cmd.sagaId()));
-        }
+  @Override
+  @Transactional
+  public void release(SagaMessage.ReleaseReservation cmd) {
+    Optional<Reservation> r = reservations.findBySagaId(cmd.sagaId());
+    if (r.isEmpty()) {
+      return;
     }
+    if (reservations.release(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
+      accounts.credit(r.get().accountId(), r.get().amountCents());
+      outbox.append(new SagaMessage.ReservationReleased(cmd.sagaId()));
+    }
+  }
 }

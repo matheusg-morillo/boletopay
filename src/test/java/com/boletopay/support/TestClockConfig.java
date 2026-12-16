@@ -10,26 +10,26 @@ import org.springframework.context.annotation.Primary;
 
 @TestConfiguration
 public class TestClockConfig {
-    @Bean
-    @Primary
-    MutableClock mutableClock() {
-        return new MutableClock(Instant.parse("2026-01-15T12:00:00Z"));
-    }
+  @Bean
+  @Primary
+  MutableClock mutableClock() {
+    return new MutableClock(Instant.parse("2026-01-15T12:00:00Z"));
+  }
 
-    @Bean
-    @Primary
-    FaultInjectingSettlementProvider faultInjectingSettlementProvider(HttpSettlementProvider http) {
-        return new FaultInjectingSettlementProvider(http);
-    }
+  @Bean
+  @Primary
+  FaultInjectingSettlementProvider faultInjectingSettlementProvider(HttpSettlementProvider http) {
+    return new FaultInjectingSettlementProvider(http);
+  }
 
-    @Bean
-    @Primary
-    FaultInjectingEventPublisher faultInjectingEventPublisher(OutboxWriter writer) {
-        return new FaultInjectingEventPublisher(writer);
-    }
+  @Bean
+  @Primary
+  FaultInjectingEventPublisher faultInjectingEventPublisher(OutboxWriter writer) {
+    return new FaultInjectingEventPublisher(writer);
+  }
 
-    @Bean
-    PausableOutboxPoller pausableOutboxPoller(OutboxDispatcher dispatcher) {
-        return new PausableOutboxPoller(dispatcher);
-    }
+  @Bean
+  PausableOutboxPoller pausableOutboxPoller(OutboxDispatcher dispatcher) {
+    return new PausableOutboxPoller(dispatcher);
+  }
 }

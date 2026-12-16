@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("outbox")
 public record OutboxProperties(
-        @DefaultValue("200ms") Duration pollInterval,
-        @DefaultValue("5s") Duration sendTimeout,
-        @DefaultValue("10") int maxAttempts,
-        @DefaultValue("100") int batchSize) {}
+    @DefaultValue("200ms") Duration pollInterval,
+    @DefaultValue("5s") Duration sendTimeout,
+    @DefaultValue("10") int maxAttempts,
+    @DefaultValue("100") int batchSize) {
+}

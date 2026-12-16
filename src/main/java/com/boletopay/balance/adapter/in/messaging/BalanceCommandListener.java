@@ -15,34 +15,34 @@ import org.springframework.stereotype.Component;
 @Component
 public class BalanceCommandListener {
 
-    private static final Logger log = LoggerFactory.getLogger(BalanceCommandListener.class);
+  private static final Logger log = LoggerFactory.getLogger(BalanceCommandListener.class);
 
-    private final MessageCodec codec;
-    private final ReserveBalanceUseCase reserve;
-    private final CaptureReservationUseCase capture;
-    private final ReleaseReservationUseCase release;
+  private final MessageCodec codec;
+  private final ReserveBalanceUseCase reserve;
+  private final CaptureReservationUseCase capture;
+  private final ReleaseReservationUseCase release;
 
-    public BalanceCommandListener(MessageCodec codec, ReserveBalanceUseCase reserve, CaptureReservationUseCase capture,
-            ReleaseReservationUseCase release) {
-        this.codec = codec;
-        this.reserve = reserve;
-        this.capture = capture;
-        this.release = release;
+  public BalanceCommandListener(MessageCodec codec, ReserveBalanceUseCase reserve, CaptureReservationUseCase capture,
+      ReleaseReservationUseCase release) {
+    this.codec = codec;
+    this.reserve = reserve;
+    this.capture = capture;
+    this.release = release;
+  }
+
+  @KafkaListener(topics = Topics.PAYMENT_COMMANDS, groupId = "balance")
+  public void onCommand(String payload) {
+    SagaMessage message = codec.decode(payload);
+    MDC.put("sagaId", String.valueOf(message.sagaId()));
+    try {
+      switch (message) {
+        case SagaMessage.ReserveBalance c -> reserve.reserve(c);
+        case SagaMessage.CaptureReservation c -> capture.capture(c);
+        case SagaMessage.ReleaseReservation c -> release.release(c);
+        default -> log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
+      }
+    } finally {
+      MDC.remove("sagaId");
     }
-
-    @KafkaListener(topics = Topics.PAYMENT_COMMANDS, groupId = "balance")
-    public void onCommand(String payload) {
-        SagaMessage message = codec.decode(payload);
-        MDC.put("sagaId", String.valueOf(message.sagaId()));
-        try {
-            switch (message) {
-                case SagaMessage.ReserveBalance c -> reserve.reserve(c);
-                case SagaMessage.CaptureReservation c -> capture.capture(c);
-                case SagaMessage.ReleaseReservation c -> release.release(c);
-                default -> log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
-            }
-        } finally {
-            MDC.remove("sagaId");
-        }
-    }
+  }
 }

@@ -12,21 +12,21 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CaptureReservationService implements CaptureReservationUseCase {
 
-    private final ReservationRepository reservations;
-    private final EventPublisher outbox;
-    private final Clock clock;
+  private final ReservationRepository reservations;
+  private final EventPublisher outbox;
+  private final Clock clock;
 
-    public CaptureReservationService(ReservationRepository reservations, EventPublisher outbox, Clock clock) {
-        this.reservations = reservations;
-        this.outbox = outbox;
-        this.clock = clock;
-    }
+  public CaptureReservationService(ReservationRepository reservations, EventPublisher outbox, Clock clock) {
+    this.reservations = reservations;
+    this.outbox = outbox;
+    this.clock = clock;
+  }
 
-    @Override
-    @Transactional
-    public void capture(SagaMessage.CaptureReservation cmd) {
-        if (reservations.capture(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
-            outbox.append(new SagaMessage.ReservationCaptured(cmd.sagaId()));
-        }
+  @Override
+  @Transactional
+  public void capture(SagaMessage.CaptureReservation cmd) {
+    if (reservations.capture(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
+      outbox.append(new SagaMessage.ReservationCaptured(cmd.sagaId()));
     }
+  }
 }

@@ -15,34 +15,36 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/mock-settlement/settlements")
 public class MockSettlementController {
 
-    public record SettleRequest(long amountCents) {}
+  public record SettleRequest(long amountCents) {
+  }
 
-    private final MockSettlementStore store;
-    private final MockSettlementProperties props;
+  private final MockSettlementStore store;
+  private final MockSettlementProperties props;
 
-    public MockSettlementController(MockSettlementStore store, MockSettlementProperties props) {
-        this.store = store;
-        this.props = props;
+  public MockSettlementController(MockSettlementStore store, MockSettlementProperties props) {
+    this.store = store;
+    this.props = props;
+  }
+
+  @PostMapping("/{key}")
+  public ResponseEntity<Void> settle(@PathVariable String key, @RequestBody SettleRequest request)
+      throws InterruptedException {
+    MockSettlementStore.SettleOutcome outcome = store.settle(key, request.amountCents());
+    if (outcome.hang()) {
+      // Simulates a slow external system; deliberately outside the (already
+      // committed) transaction.
+      Thread.sleep(props.hang());
     }
+    return outcome.accepted() ? ResponseEntity.accepted().build() : ResponseEntity.status(503).build();
+  }
 
-    @PostMapping("/{key}")
-    public ResponseEntity<Void> settle(@PathVariable String key, @RequestBody SettleRequest request)
-            throws InterruptedException {
-        MockSettlementStore.SettleOutcome outcome = store.settle(key, request.amountCents());
-        if (outcome.hang()) {
-            // Simulates a slow external system; deliberately outside the (already committed) transaction.
-            Thread.sleep(props.hang());
-        }
-        return outcome.accepted() ? ResponseEntity.accepted().build() : ResponseEntity.status(503).build();
-    }
+  @GetMapping("/{key}")
+  public Map<String, String> query(@PathVariable String key) {
+    return Map.of("status", store.query(key));
+  }
 
-    @GetMapping("/{key}")
-    public Map<String, String> query(@PathVariable String key) {
-        return Map.of("status", store.query(key));
-    }
-
-    @PostMapping("/{key}/cancel")
-    public Map<String, String> cancel(@PathVariable String key) {
-        return Map.of("status", store.cancel(key));
-    }
+  @PostMapping("/{key}/cancel")
+  public Map<String, String> cancel(@PathVariable String key) {
+    return Map.of("status", store.cancel(key));
+  }
 }

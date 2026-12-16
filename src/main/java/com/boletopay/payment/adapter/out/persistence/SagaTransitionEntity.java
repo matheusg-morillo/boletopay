@@ -17,38 +17,39 @@ import java.util.UUID;
 @Table(name = "saga_transition")
 class SagaTransitionEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
 
-    @Column(name = "saga_id", nullable = false)
-    private UUID sagaId;
+  @Column(name = "saga_id", nullable = false)
+  private UUID sagaId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "from_state")
-    private SagaState fromState;
+  @Enumerated(EnumType.STRING)
+  @Column(name = "from_state")
+  private SagaState fromState;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "to_state", nullable = false)
-    private SagaState toState;
+  @Enumerated(EnumType.STRING)
+  @Column(name = "to_state", nullable = false)
+  private SagaState toState;
 
-    @Column(nullable = false)
-    private String trigger;
+  @Column(nullable = false)
+  private String trigger;
 
-    @Column(nullable = false)
-    private Instant at;
+  @Column(nullable = false)
+  private Instant at;
 
-    protected SagaTransitionEntity() {}
+  protected SagaTransitionEntity() {
+  }
 
-    SagaTransitionEntity(UUID sagaId, SagaState fromState, SagaState toState, String trigger, Instant at) {
-        this.sagaId = sagaId;
-        this.fromState = fromState;
-        this.toState = toState;
-        this.trigger = trigger;
-        this.at = at;
-    }
+  SagaTransitionEntity(UUID sagaId, SagaState fromState, SagaState toState, String trigger, Instant at) {
+    this.sagaId = sagaId;
+    this.fromState = fromState;
+    this.toState = toState;
+    this.trigger = trigger;
+    this.at = at;
+  }
 
-    TransitionRecord toDomain() {
-        return new TransitionRecord(fromState, toState, trigger, at);
-    }
+  TransitionRecord toDomain() {
+    return new TransitionRecord(fromState, toState, trigger, at);
+  }
 }

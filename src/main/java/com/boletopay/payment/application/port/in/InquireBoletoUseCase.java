@@ -5,8 +5,13 @@ import com.boletopay.payment.domain.boleto.ParsedBoleto;
 
 public interface InquireBoletoUseCase {
 
-    record Inquiry(ParsedBoleto boleto, Beneficiario beneficiario) {}
+  record Inquiry(ParsedBoleto boleto, Beneficiario beneficiario) {
+  }
 
-    /** @throws com.boletopay.payment.domain.boleto.InvalidBoletoException when the code does not parse */
-    Inquiry inquire(String raw);
+  /**
+   * @throws com.boletopay.payment.domain.boleto.InvalidBoletoException when the
+   *                                                                    code does
+   *                                                                    not parse
+   */
+  Inquiry inquire(String raw);
 }

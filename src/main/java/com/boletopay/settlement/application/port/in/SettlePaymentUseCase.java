@@ -4,5 +4,5 @@ import com.boletopay.shared.messaging.SagaMessage;
 
 public interface SettlePaymentUseCase {
 
-    void settle(SagaMessage.SettlePayment cmd);
+  void settle(SagaMessage.SettlePayment cmd);
 }

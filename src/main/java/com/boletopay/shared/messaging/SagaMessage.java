@@ -26,50 +26,70 @@ import java.util.UUID;
 })
 public sealed interface SagaMessage {
 
-    UUID sagaId();
+  UUID sagaId();
 
-    /** Commands (orchestrator to participants). */
-    sealed interface Command extends SagaMessage {}
+  /** Commands (orchestrator to participants). */
+  sealed interface Command extends SagaMessage {
+  }
 
-    /** Events (participants to orchestrator). */
-    sealed interface Event extends SagaMessage {}
+  /** Events (participants to orchestrator). */
+  sealed interface Event extends SagaMessage {
+  }
 
-    record ValidateBarcode(UUID sagaId, String barcode) implements Command {}
+  record ValidateBarcode(UUID sagaId, String barcode) implements Command {
+  }
 
-    record ReserveBalance(UUID sagaId, String accountId, long amountCents) implements Command {}
+  record ReserveBalance(UUID sagaId, String accountId, long amountCents) implements Command {
+  }
 
-    record SettlePayment(UUID sagaId, String settlementKey, long amountCents) implements Command {}
+  record SettlePayment(UUID sagaId, String settlementKey, long amountCents) implements Command {
+  }
 
-    record QuerySettlement(UUID sagaId, String settlementKey) implements Command {}
+  record QuerySettlement(UUID sagaId, String settlementKey) implements Command {
+  }
 
-    record CancelSettlement(UUID sagaId, String settlementKey) implements Command {}
+  record CancelSettlement(UUID sagaId, String settlementKey) implements Command {
+  }
 
-    record CaptureReservation(UUID sagaId) implements Command {}
+  record CaptureReservation(UUID sagaId) implements Command {
+  }
 
-    record ReleaseReservation(UUID sagaId) implements Command {}
+  record ReleaseReservation(UUID sagaId) implements Command {
+  }
 
-    record BarcodeValidated(UUID sagaId) implements Event {}
+  record BarcodeValidated(UUID sagaId) implements Event {
+  }
 
-    record BarcodeInvalid(UUID sagaId, String reason) implements Event {}
+  record BarcodeInvalid(UUID sagaId, String reason) implements Event {
+  }
 
-    record BalanceReserved(UUID sagaId) implements Event {}
+  record BalanceReserved(UUID sagaId) implements Event {
+  }
 
-    record InsufficientFunds(UUID sagaId) implements Event {}
+  record InsufficientFunds(UUID sagaId) implements Event {
+  }
 
+  record SettlementOutcomeUnknown(UUID sagaId) implements Event {
+  }
 
-    record SettlementOutcomeUnknown(UUID sagaId) implements Event {}
+  record ReservationCaptured(UUID sagaId) implements Event {
+  }
 
-    record ReservationCaptured(UUID sagaId) implements Event {}
+  record ReservationReleased(UUID sagaId) implements Event {
+  }
 
-    record ReservationReleased(UUID sagaId) implements Event {}
+  record SettlementAccepted(UUID sagaId) implements Event {
+  }
 
-    record SettlementAccepted(UUID sagaId) implements Event {}
-
-    record SettlementStatus(UUID sagaId, Status status) implements Event {
-        public enum Status { SETTLED, REJECTED, IN_FLIGHT, NEVER_SEEN, UNREACHABLE }
+  record SettlementStatus(UUID sagaId, Status status) implements Event {
+    public enum Status {
+      SETTLED, REJECTED, IN_FLIGHT, NEVER_SEEN, UNREACHABLE
     }
+  }
 
-    record SettlementCancelResult(UUID sagaId, Outcome outcome) implements Event {
-        public enum Outcome { CANCELLED, ALREADY_SETTLED, ALREADY_REJECTED, IN_FLIGHT, UNREACHABLE }
+  record SettlementCancelResult(UUID sagaId, Outcome outcome) implements Event {
+    public enum Outcome {
+      CANCELLED, ALREADY_SETTLED, ALREADY_REJECTED, IN_FLIGHT, UNREACHABLE
     }
+  }
 }

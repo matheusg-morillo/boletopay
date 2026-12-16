@@ -11,22 +11,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ValidateBarcodeService implements ValidateBarcodeUseCase {
 
-    private final BoletoParser parser;
-    private final EventPublisher outbox;
+  private final BoletoParser parser;
+  private final EventPublisher outbox;
 
-    public ValidateBarcodeService(BoletoParser parser, EventPublisher outbox) {
-        this.parser = parser;
-        this.outbox = outbox;
-    }
+  public ValidateBarcodeService(BoletoParser parser, EventPublisher outbox) {
+    this.parser = parser;
+    this.outbox = outbox;
+  }
 
-    @Override
-    @Transactional
-    public void validate(SagaMessage.ValidateBarcode cmd) {
-        try {
-            parser.parse(cmd.barcode());
-            outbox.append(new SagaMessage.BarcodeValidated(cmd.sagaId()));
-        } catch (InvalidBoletoException e) {
-            outbox.append(new SagaMessage.BarcodeInvalid(cmd.sagaId(), e.reason().name()));
-        }
+  @Override
+  @Transactional
+  public void validate(SagaMessage.ValidateBarcode cmd) {
+    try {
+      parser.parse(cmd.barcode());
+      outbox.append(new SagaMessage.BarcodeValidated(cmd.sagaId()));
+    } catch (InvalidBoletoException e) {
+      outbox.append(new SagaMessage.BarcodeInvalid(cmd.sagaId(), e.reason().name()));
     }
+  }
 }

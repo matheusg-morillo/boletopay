@@ -5,5 +5,5 @@ import com.boletopay.payment.domain.boleto.ParsedBoleto;
 
 public interface BeneficiarioRegistry {
 
-    Beneficiario resolve(ParsedBoleto boleto);
+  Beneficiario resolve(ParsedBoleto boleto);
 }

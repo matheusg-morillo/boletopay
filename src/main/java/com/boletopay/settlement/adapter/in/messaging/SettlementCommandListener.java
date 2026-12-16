@@ -13,32 +13,32 @@ import org.springframework.stereotype.Component;
 @Component
 public class SettlementCommandListener {
 
-    private static final Logger log = LoggerFactory.getLogger(SettlementCommandListener.class);
+  private static final Logger log = LoggerFactory.getLogger(SettlementCommandListener.class);
 
-    private final MessageCodec codec;
-    private final SettlePaymentUseCase settlement;
-    private final SettlementFollowUpUseCase followUp;
+  private final MessageCodec codec;
+  private final SettlePaymentUseCase settlement;
+  private final SettlementFollowUpUseCase followUp;
 
-    public SettlementCommandListener(MessageCodec codec, SettlePaymentUseCase settlement,
-            SettlementFollowUpUseCase followUp) {
-        this.codec = codec;
-        this.settlement = settlement;
-        this.followUp = followUp;
+  public SettlementCommandListener(MessageCodec codec, SettlePaymentUseCase settlement,
+      SettlementFollowUpUseCase followUp) {
+    this.codec = codec;
+    this.settlement = settlement;
+    this.followUp = followUp;
+  }
+
+  @KafkaListener(topics = "settlement.commands", groupId = "settlement")
+  public void onCommand(String payload) {
+    SagaMessage message = codec.decode(payload);
+    MDC.put("sagaId", String.valueOf(message.sagaId()));
+    try {
+      switch (message) {
+        case SagaMessage.SettlePayment c -> settlement.settle(c);
+        case SagaMessage.QuerySettlement c -> followUp.query(c);
+        case SagaMessage.CancelSettlement c -> followUp.cancel(c);
+        default -> log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
+      }
+    } finally {
+      MDC.remove("sagaId");
     }
-
-    @KafkaListener(topics = "settlement.commands", groupId = "settlement")
-    public void onCommand(String payload) {
-        SagaMessage message = codec.decode(payload);
-        MDC.put("sagaId", String.valueOf(message.sagaId()));
-        try {
-            switch (message) {
-                case SagaMessage.SettlePayment c -> settlement.settle(c);
-                case SagaMessage.QuerySettlement c -> followUp.query(c);
-                case SagaMessage.CancelSettlement c -> followUp.cancel(c);
-                default -> log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
-            }
-        } finally {
-            MDC.remove("sagaId");
-        }
-    }
+  }
 }

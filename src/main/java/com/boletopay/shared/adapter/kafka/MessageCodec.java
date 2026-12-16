@@ -7,25 +7,25 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MessageCodec {
-    private final ObjectMapper mapper;
+  private final ObjectMapper mapper;
 
-    public MessageCodec(ObjectMapper mapper) {
-        this.mapper = mapper;
-    }
+  public MessageCodec(ObjectMapper mapper) {
+    this.mapper = mapper;
+  }
 
-    public String encode(SagaMessage m) {
-        try {
-            return mapper.writeValueAsString(m);
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException("Cannot encode " + m.getClass().getSimpleName(), e);
-        }
+  public String encode(SagaMessage m) {
+    try {
+      return mapper.writeValueAsString(m);
+    } catch (JsonProcessingException e) {
+      throw new IllegalArgumentException("Cannot encode " + m.getClass().getSimpleName(), e);
     }
+  }
 
-    public SagaMessage decode(String json) {
-        try {
-            return mapper.readValue(json, SagaMessage.class);
-        } catch (JsonProcessingException e) {
-            throw new UndecodableMessageException("Cannot decode message", e);
-        }
+  public SagaMessage decode(String json) {
+    try {
+      return mapper.readValue(json, SagaMessage.class);
+    } catch (JsonProcessingException e) {
+      throw new UndecodableMessageException("Cannot decode message", e);
     }
+  }
 }

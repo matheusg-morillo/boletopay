@@ -13,20 +13,20 @@ import org.springframework.stereotype.Service;
 @Service
 public class GetPaymentStatusService implements GetPaymentStatusUseCase {
 
-    private final SagaRepository sagas;
-    private final ReservationStatusQuery reservations;
+  private final SagaRepository sagas;
+  private final ReservationStatusQuery reservations;
 
-    public GetPaymentStatusService(SagaRepository sagas, ReservationStatusQuery reservations) {
-        this.sagas = sagas;
-        this.reservations = reservations;
-    }
+  public GetPaymentStatusService(SagaRepository sagas, ReservationStatusQuery reservations) {
+    this.sagas = sagas;
+    this.reservations = reservations;
+  }
 
-    /** @throws PaymentRejectedException WORKFLOW_NOT_FOUND */
-    @Override
-    public PaymentStatus status(UUID workflowId) {
-        Saga saga = sagas.findById(workflowId)
-                .orElseThrow(() -> new PaymentRejectedException(PaymentRejection.WORKFLOW_NOT_FOUND));
-        String reservation = reservations.statusOf(workflowId).orElse(null);
-        return new PaymentStatus(saga, reservation, sagas.history(workflowId));
-    }
+  /** @throws PaymentRejectedException WORKFLOW_NOT_FOUND */
+  @Override
+  public PaymentStatus status(UUID workflowId) {
+    Saga saga = sagas.findById(workflowId)
+        .orElseThrow(() -> new PaymentRejectedException(PaymentRejection.WORKFLOW_NOT_FOUND));
+    String reservation = reservations.statusOf(workflowId).orElse(null);
+    return new PaymentStatus(saga, reservation, sagas.history(workflowId));
+  }
 }

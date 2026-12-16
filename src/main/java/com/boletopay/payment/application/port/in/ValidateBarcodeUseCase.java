@@ -4,5 +4,5 @@ import com.boletopay.shared.messaging.SagaMessage;
 
 public interface ValidateBarcodeUseCase {
 
-    void validate(SagaMessage.ValidateBarcode cmd);
+  void validate(SagaMessage.ValidateBarcode cmd);
 }

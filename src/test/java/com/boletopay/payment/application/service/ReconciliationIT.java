@@ -36,357 +36,378 @@ import org.springframework.web.client.RestClient;
 
 class ReconciliationIT extends IntegrationTest {
 
-    private static final long AMOUNT_77 = 15_077;
-    private static final long AMOUNT_HAPPY = 15_000;
+  private static final long AMOUNT_77 = 15_077;
+  private static final long AMOUNT_HAPPY = 15_000;
 
-    @Autowired ReconcileSettlementsUseCase job;
-    @Autowired SagaOrchestratorService orchestrator;
-    @Autowired SagaRepository sagas;
-    @Autowired ReleaseReservationUseCase balance;
-    @Autowired JdbcTemplate jdbc;
+  @Autowired
+  ReconcileSettlementsUseCase job;
+  @Autowired
+  SagaOrchestratorService orchestrator;
+  @Autowired
+  SagaRepository sagas;
+  @Autowired
+  ReleaseReservationUseCase balance;
+  @Autowired
+  JdbcTemplate jdbc;
 
-    private final RestClient http = RestClient.builder().baseUrl("http://localhost:" + PORT).build();
+  private final RestClient http = RestClient.builder().baseUrl("http://localhost:" + PORT).build();
 
-    private UUID post(String code, String account) {
-        JsonNode body = http.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .body(Map.of("code", code, "payerAccountId", account))
-                .retrieve().body(JsonNode.class);
-        return UUID.fromString(body.get("workflowId").asText());
+  private UUID post(String code, String account) {
+    JsonNode body = http.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
+        .header("Idempotency-Key", UUID.randomUUID().toString())
+        .body(Map.of("code", code, "payerAccountId", account))
+        .retrieve().body(JsonNode.class);
+    return UUID.fromString(body.get("workflowId").asText());
+  }
+
+  private JsonNode status(UUID id) {
+    return http.get().uri("/api/v1/payments/status?workflowId={id}", id).retrieve().body(JsonNode.class);
+  }
+
+  private void awaitState(UUID id, SagaState state) {
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(saga(id).state()).isEqualTo(state));
+  }
+
+  /**
+   * Settlement gave up on the call, so the saga is due for reconciliation now
+   * instead of after acceptTimeout.
+   */
+  private void awaitParked(UUID id) {
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+      Saga s = saga(id);
+      assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+      assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN");
+    });
+  }
+
+  private void awaitReservation(UUID id, String status) {
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(reservationStatus(id)).isEqualTo(status));
+  }
+
+  private Saga saga(UUID id) {
+    return sagas.findById(id).orElseThrow();
+  }
+
+  private String key(UUID id) {
+    return "stl-" + id;
+  }
+
+  private String reservationStatus(UUID id) {
+    return jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id);
+  }
+
+  private String mockStatus(String key) {
+    return jdbc.queryForObject("SELECT status FROM mock_settlement WHERE settlement_key = ?", String.class, key);
+  }
+
+  private int queryCalls(UUID id) {
+    AtomicInteger calls = faults.queryCallsByKey.get(key(id));
+    return calls == null ? 0 : calls.get();
+  }
+
+  /**
+   * Leftover sagas from other tests can fill a batch, so run passes (without
+   * moving the clock) until settlement
+   * was asked about this test's saga one more time. The reply is still on its way
+   * when this returns.
+   */
+  private void runUntilQueried(UUID id) {
+    int before = queryCalls(id);
+    await().atMost(Duration.ofSeconds(30)).until(() -> {
+      job.runOnce();
+      return queryCalls(id) > before;
+    });
+  }
+
+  /**
+   * Runs passes until the saga satisfies {@code done}. For an unreachable
+   * settlement: leftover sagas' failed
+   * queries can open the breaker, so the provider may never be called and only
+   * the reply proves the query ran.
+   */
+  private void runUntil(UUID id, Predicate<Saga> done) {
+    await().atMost(Duration.ofSeconds(30)).until(() -> {
+      job.runOnce();
+      return done.test(saga(id));
+    });
+  }
+
+  private UUID parked77(String account) {
+    UUID id = post(DemoBoletos.PARK_150_77, account);
+    awaitParked(id);
+    // Parking hangs settle calls past the timeout, which can trip the breaker and
+    // mask the mock from later calls.
+    resilience.circuitBreaker().reset();
+    return id;
+  }
+
+  /**
+   * Parks a happy-amount saga because settlement is unreachable, so the mock
+   * never sees the key.
+   */
+  private UUID parkedNeverSeen(String account) {
+    faults.unreachable.set(true);
+    UUID id = post(DemoBoletos.HAPPY_150_00, account);
+    awaitParked(id);
+    resilience.circuitBreaker().reset();
+    return id;
+  }
+
+  /**
+   * A row settlement accepted but has not resolved, and never will on its own.
+   */
+  private void insertUnresolvedInFlight(UUID id) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    jdbc.update("""
+        INSERT INTO mock_settlement (settlement_key, status, outcome, accepted_at, amount_cents, updated_at)
+        VALUES (?, 'IN_FLIGHT', NULL, ?, ?, ?)""", key(id), now, AMOUNT_HAPPY, now);
+  }
+
+  @Test
+  void parked77ReconcilesToDoneAndCaptures() {
+    String acc = newAccount(100_000);
+    UUID id = parked77(acc);
+
+    driveUntil(id, SagaState.DONE);
+
+    awaitReservation(id, "CAPTURED");
+    assertThat(balanceOf(acc)).isEqualTo(100_000 - AMOUNT_77);
+  }
+
+  @Test
+  void queryRejectedMovesToRejectedAndReleases() {
+    String acc = newAccount(100_000);
+    UUID id = parked77(acc);
+    jdbc.update("UPDATE mock_settlement SET outcome = 'REJECTED' WHERE settlement_key = ?", key(id));
+
+    driveUntil(id, SagaState.REJECTED);
+
+    awaitReservation(id, "RELEASED");
+    assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_REJECTED");
+    assertThat(balanceOf(acc)).isEqualTo(100_000);
+  }
+
+  @Test
+  void inFlightKeepsPollingWithFundsHeld() {
+    UUID id = parked77(newAccount(100_000));
+    jdbc.update("UPDATE mock_settlement SET outcome = NULL WHERE settlement_key = ?", key(id));
+    runUntilQueried(id);
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT));
+
+    clock.advance(Duration.ofSeconds(2));
+    runUntilQueried(id);
+
+    Instant nextPoll = clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(2);
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(saga(id).nextAttemptAt()).isEqualTo(nextPoll));
+    Saga s = saga(id);
+    assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+    assertThat(s.attempts()).isZero();
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+  }
+
+  @Test
+  void lateAcceptanceInUnknownMovesToSent() {
+    UUID id = parkedNeverSeen(newAccount(100_000));
+    insertUnresolvedInFlight(id);
+    faults.unreachable.set(false);
+
+    runUntilQueried(id);
+
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+      Saga s = saga(id);
+      assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+      assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+    });
+    assertThat(saga(id).resendCount()).isZero();
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+  }
+
+  @Test
+  void amount88NeverSeenResendsSameKeyAndReachesDone() {
+    UUID id = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
+    awaitParked(id);
+    resilience.circuitBreaker().reset();
+    String keyBefore = saga(id).settlementKey();
+
+    driveUntil(id, SagaState.DONE);
+
+    Saga s = saga(id);
+    assertThat(s.resendCount()).isEqualTo(1);
+    assertThat(s.settlementKey()).isEqualTo(keyBefore).isEqualTo(key(id));
+    assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).containsSubsequence(
+        "SETTLEMENT_OUTCOME_UNKNOWN", "SETTLEMENT_NOT_SEEN", "SETTLEMENT_ACCEPTED", "SETTLEMENT_CONFIRMED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_settlement WHERE settlement_key = ?",
+        Integer.class, key(id))).isEqualTo(1);
+  }
+
+  @Test
+  void resendSkippedWhileSettlePaymentStillUnsent() {
+    UUID id = parked77(newAccount(100_000));
+    poller.pause();
+    try {
+      orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+      orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
+      orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+
+      assertThat(jdbc.queryForObject("""
+          SELECT count(*) FROM outbox
+          WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
+          Integer.class, id)).isEqualTo(1);
+      assertThat(saga(id).state()).isEqualTo(SagaState.RESERVED_BALANCE);
+      assertThat(saga(id).resendCount()).isEqualTo(2);
+    } finally {
+      poller.resume();
+    }
+  }
+
+  @Test
+  void pastDeadlineNeverSeenCancelsAndReleases() {
+    String acc = newAccount(100_000);
+    UUID id = parkedNeverSeen(acc);
+    clock.advance(Duration.ofMinutes(31));
+    faults.unreachable.set(false);
+
+    runUntilQueried(id);
+
+    awaitState(id, SagaState.REJECTED);
+    awaitReservation(id, "RELEASED");
+    assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_ABANDONED");
+    assertThat(mockStatus(key(id))).isEqualTo("CANCELLED");
+    assertThat(balanceOf(acc)).isEqualTo(100_000);
+  }
+
+  @Test
+  void delayedSettleAfterCancelIsRejectedAndSagaStaysRejected() {
+    String acc = newAccount(100_000);
+    UUID id = parkedNeverSeen(acc);
+    clock.advance(Duration.ofMinutes(31));
+    faults.unreachable.set(false);
+    runUntilQueried(id);
+    awaitReservation(id, "RELEASED");
+
+    faults.settle(key(id), AMOUNT_HAPPY);
+    orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.REJECTED));
+
+    assertThat(mockStatus(key(id))).isEqualTo("CANCELLED");
+    assertThat(saga(id).state()).isEqualTo(SagaState.REJECTED);
+    assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_ABANDONED");
+    assertThat(balanceOf(acc)).isEqualTo(100_000);
+  }
+
+  @Test
+  void pastDeadlineUnreachableStaysParkedWithFundsHeld() {
+    UUID id = parkedNeverSeen(newAccount(100_000));
+    clock.advance(Duration.ofMinutes(31));
+
+    runUntil(id, s -> s.attempts() == 1);
+
+    assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+    assertThat(jdbc.queryForObject(
+        "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'CancelSettlement'",
+        Integer.class, id)).isZero();
+  }
+
+  @Test
+  void missingAcceptanceTimesOutToUnknown() {
+    poller.pause();
+    UUID id = post(DemoBoletos.HAPPY_150_00, newAccount(100_000));
+    dispatchUntilBalanceReserved(id);
+    awaitState(id, SagaState.RESERVED_BALANCE);
+
+    clock.advance(Duration.ofSeconds(30));
+    runUntil(id, s -> s.state() == SagaState.SETTLEMENT_UNKNOWN);
+
+    Saga s = saga(id);
+    assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_TIMED_OUT");
+    assertThat(s.attempts()).isZero();
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+    // The SettlePayment was never published, so settlement never saw the key.
+    assertThat(jdbc.queryForObject("""
+        SELECT count(*) FROM outbox
+        WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
+        Integer.class, id)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_settlement WHERE settlement_key = ?",
+        Integer.class, key(id))).isZero();
+  }
+
+  @Test
+  void doubleCompensationDoesNotDoubleCredit() {
+    String acc = newAccount(100_000);
+    UUID id = post(DemoBoletos.REJECT_150_66, acc);
+    driveUntil(id, SagaState.REJECTED);
+    awaitReservation(id, "RELEASED");
+
+    orchestrator.apply(id, Trigger.SETTLEMENT_CANCELLED);
+    balance.release(new SagaMessage.ReleaseReservation(id));
+
+    assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_REJECTED");
+    assertThat(balanceOf(acc)).isEqualTo(100_000);
+  }
+
+  @Test
+  void concurrentRunsClaimDisjointSagas() throws Exception {
+    List<UUID> ids = IntStream.range(0, 5).mapToObj(i -> parked77(newAccount(100_000))).toList();
+    // Leftover parked sagas from other tests can fill a batch, so each thread loops
+    // until all five were queried.
+    // Neither thread moves the clock, so a saga can only be queried twice if both
+    // threads claimed it.
+    CountDownLatch start = new CountDownLatch(1);
+    Runnable work = () -> {
+      try {
+        start.await();
+      } catch (InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+      await().atMost(Duration.ofSeconds(30)).until(() -> {
+        job.runOnce();
+        return ids.stream().allMatch(id -> queryCalls(id) > 0);
+      });
+    };
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> a = pool.submit(work);
+      Future<?> b = pool.submit(work);
+      start.countDown();
+      a.get();
+      b.get();
+    } finally {
+      pool.shutdownNow();
     }
 
-    private JsonNode status(UUID id) {
-        return http.get().uri("/api/v1/payments/status?workflowId={id}", id).retrieve().body(JsonNode.class);
+    // Once each reply is in, no further query for these sagas can still be on its
+    // way.
+    for (UUID id : ids) {
+      await().atMost(Duration.ofSeconds(30)).untilAsserted(
+          () -> assertThat(saga(id).state()).isIn(SagaState.SETTLEMENT_SENT, SagaState.DONE));
     }
+    assertThat(ids).allSatisfy(id -> assertThat(queryCalls(id)).isEqualTo(1));
 
-    private void awaitState(UUID id, SagaState state) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(saga(id).state()).isEqualTo(state));
+    for (UUID id : ids) {
+      driveUntil(id, SagaState.DONE);
     }
+  }
 
-    /** Settlement gave up on the call, so the saga is due for reconciliation now instead of after acceptTimeout. */
-    private void awaitParked(UUID id) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            Saga s = saga(id);
-            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
-            assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN");
-        });
-    }
+  @Test
+  void statusShowsAttemptsResendCountAndDeadline() {
+    UUID parked = parkedNeverSeen(newAccount(100_000));
+    runUntil(parked, s -> s.attempts() == 1);
 
-    private void awaitReservation(UUID id, String status) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(reservationStatus(id)).isEqualTo(status));
-    }
+    JsonNode s = status(parked);
+    assertThat(s.get("status").asText()).isEqualTo("SETTLEMENT_UNKNOWN");
+    assertThat(s.get("attempts").asInt()).isEqualTo(1);
+    assertThat(s.get("resendCount").asInt()).isZero();
+    assertThat(Instant.parse(s.get("deadline").asText())).isEqualTo(saga(parked).deadlineAt());
 
-    private Saga saga(UUID id) {
-        return sagas.findById(id).orElseThrow();
-    }
-
-    private String key(UUID id) {
-        return "stl-" + id;
-    }
-
-    private String reservationStatus(UUID id) {
-        return jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id);
-    }
-
-    private String mockStatus(String key) {
-        return jdbc.queryForObject("SELECT status FROM mock_settlement WHERE settlement_key = ?", String.class, key);
-    }
-
-    private int queryCalls(UUID id) {
-        AtomicInteger calls = faults.queryCallsByKey.get(key(id));
-        return calls == null ? 0 : calls.get();
-    }
-
-    /**
-     * Leftover sagas from other tests can fill a batch, so run passes (without moving the clock) until settlement
-     * was asked about this test's saga one more time. The reply is still on its way when this returns.
-     */
-    private void runUntilQueried(UUID id) {
-        int before = queryCalls(id);
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            job.runOnce();
-            return queryCalls(id) > before;
-        });
-    }
-
-    /**
-     * Runs passes until the saga satisfies {@code done}. For an unreachable settlement: leftover sagas' failed
-     * queries can open the breaker, so the provider may never be called and only the reply proves the query ran.
-     */
-    private void runUntil(UUID id, Predicate<Saga> done) {
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            job.runOnce();
-            return done.test(saga(id));
-        });
-    }
-
-    private UUID parked77(String account) {
-        UUID id = post(DemoBoletos.PARK_150_77, account);
-        awaitParked(id);
-        // Parking hangs settle calls past the timeout, which can trip the breaker and mask the mock from later calls.
-        resilience.circuitBreaker().reset();
-        return id;
-    }
-
-    /** Parks a happy-amount saga because settlement is unreachable, so the mock never sees the key. */
-    private UUID parkedNeverSeen(String account) {
-        faults.unreachable.set(true);
-        UUID id = post(DemoBoletos.HAPPY_150_00, account);
-        awaitParked(id);
-        resilience.circuitBreaker().reset();
-        return id;
-    }
-
-    /** A row settlement accepted but has not resolved, and never will on its own. */
-    private void insertUnresolvedInFlight(UUID id) {
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        jdbc.update("""
-                INSERT INTO mock_settlement (settlement_key, status, outcome, accepted_at, amount_cents, updated_at)
-                VALUES (?, 'IN_FLIGHT', NULL, ?, ?, ?)""", key(id), now, AMOUNT_HAPPY, now);
-    }
-
-    @Test
-    void parked77ReconcilesToDoneAndCaptures() {
-        String acc = newAccount(100_000);
-        UUID id = parked77(acc);
-
-        driveUntil(id, SagaState.DONE);
-
-        awaitReservation(id, "CAPTURED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000 - AMOUNT_77);
-    }
-
-    @Test
-    void queryRejectedMovesToRejectedAndReleases() {
-        String acc = newAccount(100_000);
-        UUID id = parked77(acc);
-        jdbc.update("UPDATE mock_settlement SET outcome = 'REJECTED' WHERE settlement_key = ?", key(id));
-
-        driveUntil(id, SagaState.REJECTED);
-
-        awaitReservation(id, "RELEASED");
-        assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_REJECTED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000);
-    }
-
-    @Test
-    void inFlightKeepsPollingWithFundsHeld() {
-        UUID id = parked77(newAccount(100_000));
-        jdbc.update("UPDATE mock_settlement SET outcome = NULL WHERE settlement_key = ?", key(id));
-        runUntilQueried(id);
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT));
-
-        clock.advance(Duration.ofSeconds(2));
-        runUntilQueried(id);
-
-        Instant nextPoll = clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(2);
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(saga(id).nextAttemptAt()).isEqualTo(nextPoll));
-        Saga s = saga(id);
-        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
-        assertThat(s.attempts()).isZero();
-        assertThat(reservationStatus(id)).isEqualTo("HELD");
-    }
-
-    @Test
-    void lateAcceptanceInUnknownMovesToSent() {
-        UUID id = parkedNeverSeen(newAccount(100_000));
-        insertUnresolvedInFlight(id);
-        faults.unreachable.set(false);
-
-        runUntilQueried(id);
-
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            Saga s = saga(id);
-            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
-            assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
-        });
-        assertThat(saga(id).resendCount()).isZero();
-        assertThat(reservationStatus(id)).isEqualTo("HELD");
-    }
-
-    @Test
-    void amount88NeverSeenResendsSameKeyAndReachesDone() {
-        UUID id = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-        awaitParked(id);
-        resilience.circuitBreaker().reset();
-        String keyBefore = saga(id).settlementKey();
-
-        driveUntil(id, SagaState.DONE);
-
-        Saga s = saga(id);
-        assertThat(s.resendCount()).isEqualTo(1);
-        assertThat(s.settlementKey()).isEqualTo(keyBefore).isEqualTo(key(id));
-        assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).containsSubsequence(
-                "SETTLEMENT_OUTCOME_UNKNOWN", "SETTLEMENT_NOT_SEEN", "SETTLEMENT_ACCEPTED", "SETTLEMENT_CONFIRMED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_settlement WHERE settlement_key = ?",
-                Integer.class, key(id))).isEqualTo(1);
-    }
-
-    @Test
-    void resendSkippedWhileSettlePaymentStillUnsent() {
-        UUID id = parked77(newAccount(100_000));
-        poller.pause();
-        try {
-            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
-            orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
-            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
-
-            assertThat(jdbc.queryForObject("""
-                    SELECT count(*) FROM outbox
-                    WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
-                    Integer.class, id)).isEqualTo(1);
-            assertThat(saga(id).state()).isEqualTo(SagaState.RESERVED_BALANCE);
-            assertThat(saga(id).resendCount()).isEqualTo(2);
-        } finally {
-            poller.resume();
-        }
-    }
-
-    @Test
-    void pastDeadlineNeverSeenCancelsAndReleases() {
-        String acc = newAccount(100_000);
-        UUID id = parkedNeverSeen(acc);
-        clock.advance(Duration.ofMinutes(31));
-        faults.unreachable.set(false);
-
-        runUntilQueried(id);
-
-        awaitState(id, SagaState.REJECTED);
-        awaitReservation(id, "RELEASED");
-        assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_ABANDONED");
-        assertThat(mockStatus(key(id))).isEqualTo("CANCELLED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000);
-    }
-
-    @Test
-    void delayedSettleAfterCancelIsRejectedAndSagaStaysRejected() {
-        String acc = newAccount(100_000);
-        UUID id = parkedNeverSeen(acc);
-        clock.advance(Duration.ofMinutes(31));
-        faults.unreachable.set(false);
-        runUntilQueried(id);
-        awaitReservation(id, "RELEASED");
-
-        faults.settle(key(id), AMOUNT_HAPPY);
-        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.REJECTED));
-
-        assertThat(mockStatus(key(id))).isEqualTo("CANCELLED");
-        assertThat(saga(id).state()).isEqualTo(SagaState.REJECTED);
-        assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_ABANDONED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000);
-    }
-
-    @Test
-    void pastDeadlineUnreachableStaysParkedWithFundsHeld() {
-        UUID id = parkedNeverSeen(newAccount(100_000));
-        clock.advance(Duration.ofMinutes(31));
-
-        runUntil(id, s -> s.attempts() == 1);
-
-        assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
-        assertThat(reservationStatus(id)).isEqualTo("HELD");
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'CancelSettlement'",
-                Integer.class, id)).isZero();
-    }
-
-    @Test
-    void missingAcceptanceTimesOutToUnknown() {
-        poller.pause();
-        UUID id = post(DemoBoletos.HAPPY_150_00, newAccount(100_000));
-        dispatchUntilBalanceReserved(id);
-        awaitState(id, SagaState.RESERVED_BALANCE);
-
-        clock.advance(Duration.ofSeconds(30));
-        runUntil(id, s -> s.state() == SagaState.SETTLEMENT_UNKNOWN);
-
-        Saga s = saga(id);
-        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_TIMED_OUT");
-        assertThat(s.attempts()).isZero();
-        assertThat(reservationStatus(id)).isEqualTo("HELD");
-        // The SettlePayment was never published, so settlement never saw the key.
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox
-                WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
-                Integer.class, id)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_settlement WHERE settlement_key = ?",
-                Integer.class, key(id))).isZero();
-    }
-
-    @Test
-    void doubleCompensationDoesNotDoubleCredit() {
-        String acc = newAccount(100_000);
-        UUID id = post(DemoBoletos.REJECT_150_66, acc);
-        driveUntil(id, SagaState.REJECTED);
-        awaitReservation(id, "RELEASED");
-
-        orchestrator.apply(id, Trigger.SETTLEMENT_CANCELLED);
-        balance.release(new SagaMessage.ReleaseReservation(id));
-
-        assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_REJECTED");
-        assertThat(balanceOf(acc)).isEqualTo(100_000);
-    }
-
-    @Test
-    void concurrentRunsClaimDisjointSagas() throws Exception {
-        List<UUID> ids = IntStream.range(0, 5).mapToObj(i -> parked77(newAccount(100_000))).toList();
-        // Leftover parked sagas from other tests can fill a batch, so each thread loops until all five were queried.
-        // Neither thread moves the clock, so a saga can only be queried twice if both threads claimed it.
-        CountDownLatch start = new CountDownLatch(1);
-        Runnable work = () -> {
-            try {
-                start.await();
-            } catch (InterruptedException e) {
-                throw new IllegalStateException(e);
-            }
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                job.runOnce();
-                return ids.stream().allMatch(id -> queryCalls(id) > 0);
-            });
-        };
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            Future<?> a = pool.submit(work);
-            Future<?> b = pool.submit(work);
-            start.countDown();
-            a.get();
-            b.get();
-        } finally {
-            pool.shutdownNow();
-        }
-
-        // Once each reply is in, no further query for these sagas can still be on its way.
-        for (UUID id : ids) {
-            await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                    () -> assertThat(saga(id).state()).isIn(SagaState.SETTLEMENT_SENT, SagaState.DONE));
-        }
-        assertThat(ids).allSatisfy(id -> assertThat(queryCalls(id)).isEqualTo(1));
-
-        for (UUID id : ids) {
-            driveUntil(id, SagaState.DONE);
-        }
-    }
-
-    @Test
-    void statusShowsAttemptsResendCountAndDeadline() {
-        UUID parked = parkedNeverSeen(newAccount(100_000));
-        runUntil(parked, s -> s.attempts() == 1);
-
-        JsonNode s = status(parked);
-        assertThat(s.get("status").asText()).isEqualTo("SETTLEMENT_UNKNOWN");
-        assertThat(s.get("attempts").asInt()).isEqualTo(1);
-        assertThat(s.get("resendCount").asInt()).isZero();
-        assertThat(Instant.parse(s.get("deadline").asText())).isEqualTo(saga(parked).deadlineAt());
-
-        faults.unreachable.set(false);
-        UUID resent = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-        awaitParked(resent);
-        resilience.circuitBreaker().reset();
-        driveUntil(resent, SagaState.DONE);
-        assertThat(status(resent).get("resendCount").asInt()).isEqualTo(1);
-    }
+    faults.unreachable.set(false);
+    UUID resent = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
+    awaitParked(resent);
+    resilience.circuitBreaker().reset();
+    driveUntil(resent, SagaState.DONE);
+    assertThat(status(resent).get("resendCount").asInt()).isEqualTo(1);
+  }
 }

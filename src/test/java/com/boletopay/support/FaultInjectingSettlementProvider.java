@@ -13,47 +13,50 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class FaultInjectingSettlementProvider implements SettlementProvider {
 
-    public final AtomicBoolean unreachable = new AtomicBoolean(false);
-    public final ConcurrentHashMap<String, AtomicInteger> queryCallsByKey = new ConcurrentHashMap<>();
-    /** A query for a key with a gate blocks until the gate opens (capped at 30s so a failed test cannot hang). */
-    public final ConcurrentHashMap<String, CountDownLatch> queryGates = new ConcurrentHashMap<>();
+  public final AtomicBoolean unreachable = new AtomicBoolean(false);
+  public final ConcurrentHashMap<String, AtomicInteger> queryCallsByKey = new ConcurrentHashMap<>();
+  /**
+   * A query for a key with a gate blocks until the gate opens (capped at 30s so a
+   * failed test cannot hang).
+   */
+  public final ConcurrentHashMap<String, CountDownLatch> queryGates = new ConcurrentHashMap<>();
 
-    private final HttpSettlementProvider delegate;
+  private final HttpSettlementProvider delegate;
 
-    public FaultInjectingSettlementProvider(HttpSettlementProvider delegate) {
-        this.delegate = delegate;
+  public FaultInjectingSettlementProvider(HttpSettlementProvider delegate) {
+    this.delegate = delegate;
+  }
+
+  @Override
+  public void settle(String key, long amountCents) {
+    failIfUnreachable();
+    delegate.settle(key, amountCents);
+  }
+
+  @Override
+  public QueryResult query(String key) {
+    queryCallsByKey.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+    CountDownLatch gate = queryGates.get(key);
+    if (gate != null) {
+      try {
+        gate.await(30, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
     }
+    failIfUnreachable();
+    return delegate.query(key);
+  }
 
-    @Override
-    public void settle(String key, long amountCents) {
-        failIfUnreachable();
-        delegate.settle(key, amountCents);
-    }
+  @Override
+  public CancelResult cancel(String key) {
+    failIfUnreachable();
+    return delegate.cancel(key);
+  }
 
-    @Override
-    public QueryResult query(String key) {
-        queryCallsByKey.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
-        CountDownLatch gate = queryGates.get(key);
-        if (gate != null) {
-            try {
-                gate.await(30, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        failIfUnreachable();
-        return delegate.query(key);
+  private void failIfUnreachable() {
+    if (unreachable.get()) {
+      throw new SettlementUnavailableException("Injected: settlement unreachable");
     }
-
-    @Override
-    public CancelResult cancel(String key) {
-        failIfUnreachable();
-        return delegate.cancel(key);
-    }
-
-    private void failIfUnreachable() {
-        if (unreachable.get()) {
-            throw new SettlementUnavailableException("Injected: settlement unreachable");
-        }
-    }
+  }
 }

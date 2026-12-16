@@ -5,5 +5,5 @@ import com.boletopay.shared.messaging.SagaMessage;
 /** Inbound port for saga events arriving from other contexts. */
 public interface SagaOrchestratorUseCase {
 
-    void handle(SagaMessage event);
+  void handle(SagaMessage event);
 }

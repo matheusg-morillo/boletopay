@@ -7,9 +7,10 @@ import java.util.UUID;
 
 public interface GetPaymentStatusUseCase {
 
-    /** reservation is null when there is no visible reservation. */
-    record PaymentStatus(Saga saga, String reservation, List<TransitionRecord> history) {}
+  /** reservation is null when there is no visible reservation. */
+  record PaymentStatus(Saga saga, String reservation, List<TransitionRecord> history) {
+  }
 
-    /** @throws PaymentRejectedException WORKFLOW_NOT_FOUND */
-    PaymentStatus status(UUID workflowId);
+  /** @throws PaymentRejectedException WORKFLOW_NOT_FOUND */
+  PaymentStatus status(UUID workflowId);
 }

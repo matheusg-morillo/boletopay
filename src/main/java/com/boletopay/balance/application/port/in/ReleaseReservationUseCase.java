@@ -4,5 +4,5 @@ import com.boletopay.shared.messaging.SagaMessage;
 
 public interface ReleaseReservationUseCase {
 
-    void release(SagaMessage.ReleaseReservation cmd);
+  void release(SagaMessage.ReleaseReservation cmd);
 }

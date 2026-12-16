@@ -5,4 +5,5 @@ package com.boletopay.payment.domain.saga;
  * @param effect side effect to run, or null when none
  * @param reason failure reason code, or null when none
  */
-public record Transition(SagaState to, Effect effect, String reason) {}
+public record Transition(SagaState to, Effect effect, String reason) {
+}

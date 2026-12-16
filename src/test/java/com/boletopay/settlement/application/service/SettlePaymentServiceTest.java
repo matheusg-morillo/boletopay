@@ -25,65 +25,65 @@ import org.springframework.transaction.support.TransactionOperations;
 
 class SettlePaymentServiceTest {
 
-    private final SettlementProvider client = mock(SettlementProvider.class);
-    private final EventPublisher outbox = mock(EventPublisher.class);
-    private SettlementResilience resilience;
-    private SettlePaymentService participant;
-    private final UUID id = UUID.randomUUID();
-    private final SagaMessage.SettlePayment cmd = new SagaMessage.SettlePayment(id, "stl-" + id, 15_000);
+  private final SettlementProvider client = mock(SettlementProvider.class);
+  private final EventPublisher outbox = mock(EventPublisher.class);
+  private SettlementResilience resilience;
+  private SettlePaymentService participant;
+  private final UUID id = UUID.randomUUID();
+  private final SagaMessage.SettlePayment cmd = new SagaMessage.SettlePayment(id, "stl-" + id, 15_000);
 
-    @BeforeEach
-    void setUp() {
-        resilience = new SettlementResilience(new SettlementProperties(
-                "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1)),
-                SettlementProperties.CircuitBreaker.defaults()));
-        participant = new SettlePaymentService(client, resilience, outbox, TransactionOperations.withoutTransaction());
-    }
+  @BeforeEach
+  void setUp() {
+    resilience = new SettlementResilience(new SettlementProperties(
+        "http://unused", Duration.ofSeconds(2), new SettlementProperties.Retry(3, Duration.ofMillis(1)),
+        SettlementProperties.CircuitBreaker.defaults()));
+    participant = new SettlePaymentService(client, resilience, outbox, TransactionOperations.withoutTransaction());
+  }
 
-    private SagaMessage appended() {
-        ArgumentCaptor<SagaMessage> captor = ArgumentCaptor.forClass(SagaMessage.class);
-        verify(outbox).append(captor.capture());
-        return captor.getValue();
-    }
+  private SagaMessage appended() {
+    ArgumentCaptor<SagaMessage> captor = ArgumentCaptor.forClass(SagaMessage.class);
+    verify(outbox).append(captor.capture());
+    return captor.getValue();
+  }
 
-    @Test
-    void acceptedPublishesAccepted() {
-        participant.settle(cmd);
+  @Test
+  void acceptedPublishesAccepted() {
+    participant.settle(cmd);
 
-        verify(client, times(1)).settle(cmd.settlementKey(), 15_000);
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
-    }
+    verify(client, times(1)).settle(cmd.settlementKey(), 15_000);
+    assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
+  }
 
-    @Test
-    void timeoutsRetryThreeTimesThenReportUnknown() {
-        doThrow(new SettlementUnavailableException("timeout")).when(client).settle(anyString(), anyLong());
+  @Test
+  void timeoutsRetryThreeTimesThenReportUnknown() {
+    doThrow(new SettlementUnavailableException("timeout")).when(client).settle(anyString(), anyLong());
 
-        participant.settle(cmd);
+    participant.settle(cmd);
 
-        verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementOutcomeUnknown(id));
-    }
+    verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
+    assertThat(appended()).isEqualTo(new SagaMessage.SettlementOutcomeUnknown(id));
+  }
 
-    @Test
-    void openCircuitReportsUnknownWithoutCalling() {
-        resilience.circuitBreaker().transitionToOpenState();
+  @Test
+  void openCircuitReportsUnknownWithoutCalling() {
+    resilience.circuitBreaker().transitionToOpenState();
 
-        participant.settle(cmd);
+    participant.settle(cmd);
 
-        verify(client, never()).settle(any(), anyLong());
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementOutcomeUnknown(id));
-    }
+    verify(client, never()).settle(any(), anyLong());
+    assertThat(appended()).isEqualTo(new SagaMessage.SettlementOutcomeUnknown(id));
+  }
 
-    @Test
-    void transientFailureThenAcceptPublishesAccepted() {
-        doThrow(new SettlementUnavailableException("503"))
-                .doThrow(new SettlementUnavailableException("503"))
-                .doNothing()
-                .when(client).settle(anyString(), anyLong());
+  @Test
+  void transientFailureThenAcceptPublishesAccepted() {
+    doThrow(new SettlementUnavailableException("503"))
+        .doThrow(new SettlementUnavailableException("503"))
+        .doNothing()
+        .when(client).settle(anyString(), anyLong());
 
-        participant.settle(cmd);
+    participant.settle(cmd);
 
-        verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
-    }
+    verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
+    assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
+  }
 }

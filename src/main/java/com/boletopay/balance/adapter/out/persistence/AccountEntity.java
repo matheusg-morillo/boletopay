@@ -9,11 +9,12 @@ import jakarta.persistence.Table;
 @Table(name = "account")
 class AccountEntity {
 
-    @Id
-    private String id;
+  @Id
+  private String id;
 
-    @Column(name = "balance_cents", nullable = false)
-    private long balanceCents;
+  @Column(name = "balance_cents", nullable = false)
+  private long balanceCents;
 
-    protected AccountEntity() {}
+  protected AccountEntity() {
+  }
 }

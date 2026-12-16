@@ -6,5 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface SpringDataSagaTransitionRepository extends JpaRepository<SagaTransitionEntity, Long> {
 
-    List<SagaTransitionEntity> findBySagaIdOrderByIdAsc(UUID sagaId);
+  List<SagaTransitionEntity> findBySagaIdOrderByIdAsc(UUID sagaId);
 }

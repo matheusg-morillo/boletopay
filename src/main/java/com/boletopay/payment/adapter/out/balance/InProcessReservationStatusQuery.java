@@ -6,18 +6,21 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** Answers {@link ReservationStatusQuery} from the balance context, which already hides DECLINED rows. */
+/**
+ * Answers {@link ReservationStatusQuery} from the balance context, which
+ * already hides DECLINED rows.
+ */
 @Component
 public class InProcessReservationStatusQuery implements ReservationStatusQuery {
 
-    private final BalanceQueriesUseCase balance;
+  private final BalanceQueriesUseCase balance;
 
-    public InProcessReservationStatusQuery(BalanceQueriesUseCase balance) {
-        this.balance = balance;
-    }
+  public InProcessReservationStatusQuery(BalanceQueriesUseCase balance) {
+    this.balance = balance;
+  }
 
-    @Override
-    public Optional<String> statusOf(UUID sagaId) {
-        return balance.visibleReservationStatus(sagaId);
-    }
+  @Override
+  public Optional<String> statusOf(UUID sagaId) {
+    return balance.visibleReservationStatus(sagaId);
+  }
 }

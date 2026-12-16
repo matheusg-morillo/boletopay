@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @ConfigurationPropertiesScan
 public class BoletoPayApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(BoletoPayApplication.class, args);
-    }
+  public static void main(String[] args) {
+    SpringApplication.run(BoletoPayApplication.class, args);
+  }
 }

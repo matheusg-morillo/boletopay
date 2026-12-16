@@ -14,36 +14,39 @@ import org.springframework.transaction.support.TransactionOperations;
 @Service
 public class SettlePaymentService implements SettlePaymentUseCase {
 
-    private static final Logger log = LoggerFactory.getLogger(SettlePaymentService.class);
+  private static final Logger log = LoggerFactory.getLogger(SettlePaymentService.class);
 
-    private final SettlementProvider client;
-    private final CallProtection protection;
-    private final EventPublisher outbox;
-    private final TransactionOperations tx;
+  private final SettlementProvider client;
+  private final CallProtection protection;
+  private final EventPublisher outbox;
+  private final TransactionOperations tx;
 
-    public SettlePaymentService(SettlementProvider client, CallProtection protection, EventPublisher outbox,
-            TransactionOperations tx) {
-        this.client = client;
-        this.protection = protection;
-        this.outbox = outbox;
-        this.tx = tx;
+  public SettlePaymentService(SettlementProvider client, CallProtection protection, EventPublisher outbox,
+      TransactionOperations tx) {
+    this.client = client;
+    this.protection = protection;
+    this.outbox = outbox;
+    this.tx = tx;
+  }
+
+  /**
+   * The HTTP call happens before any transaction opens; only the outbox write is
+   * transactional.
+   */
+  @Override
+  public void settle(SagaMessage.SettlePayment cmd) {
+    SagaMessage reply;
+    try {
+      protection.protect(() -> {
+        client.settle(cmd.settlementKey(), cmd.amountCents());
+        return null;
+      });
+      reply = new SagaMessage.SettlementAccepted(cmd.sagaId());
+    } catch (SettlementUnavailableException e) {
+      log.warn("Settlement outcome unknown for key {}: {}", cmd.settlementKey(), e.getClass().getSimpleName());
+      reply = new SagaMessage.SettlementOutcomeUnknown(cmd.sagaId());
     }
-
-    /** The HTTP call happens before any transaction opens; only the outbox write is transactional. */
-    @Override
-    public void settle(SagaMessage.SettlePayment cmd) {
-        SagaMessage reply;
-        try {
-            protection.protect(() -> {
-                client.settle(cmd.settlementKey(), cmd.amountCents());
-                return null;
-            });
-            reply = new SagaMessage.SettlementAccepted(cmd.sagaId());
-        } catch (SettlementUnavailableException e) {
-            log.warn("Settlement outcome unknown for key {}: {}", cmd.settlementKey(), e.getClass().getSimpleName());
-            reply = new SagaMessage.SettlementOutcomeUnknown(cmd.sagaId());
-        }
-        SagaMessage message = reply;
-        tx.executeWithoutResult(status -> outbox.append(message));
-    }
+    SagaMessage message = reply;
+    tx.executeWithoutResult(status -> outbox.append(message));
+  }
 }
