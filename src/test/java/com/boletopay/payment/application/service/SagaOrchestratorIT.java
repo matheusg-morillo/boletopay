@@ -6,18 +6,26 @@ import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.Trigger;
+import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.messaging.SagaMessage.SettlementCancelResult.Outcome;
 import com.boletopay.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class SagaOrchestratorIT extends IntegrationTest {
 
     @Autowired SagaRepository sagas;
     @Autowired SagaOrchestratorService orchestrator;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void acceptanceTimeoutAndResendFollowOneStepEach() {
@@ -107,5 +115,215 @@ class SagaOrchestratorIT extends IntegrationTest {
         orchestrator.recordInconclusive(id);
 
         assertThat(sagas.findById(id).orElseThrow()).isEqualTo(before);
+    }
+
+    // --- Asynchronous settlement: follow-up step and replies ---
+
+    @Test
+    void followUpTimesOutReservedBalance() {
+        poller.pause();
+        UUID id = insert(SagaState.RESERVED_BALANCE, deadlineAhead());
+
+        orchestrator.followUp(id);
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_TIMED_OUT");
+        assertThat(s.nextAttemptAt()).isEqualTo(now());
+        assertThat(outboxCount(id, "ReleaseReservation")).isZero();
+    }
+
+    @Test
+    void followUpQueriesOncePerUnsentQuery() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, deadlineAhead());
+        Saga before = sagas.findById(id).orElseThrow();
+
+        orchestrator.followUp(id);
+        orchestrator.followUp(id);
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo(before.lastTrigger());
+        assertThat(s.nextAttemptAt()).isEqualTo(before.nextAttemptAt());
+        assertThat(outboxCount(id, "QuerySettlement")).isEqualTo(1);
+    }
+
+    @Test
+    void inFlightInSentReschedulesByPollInterval() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, deadlineAhead(), 3);
+
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
+        assertThat(s.attempts()).isEqualTo(3);
+        assertThat(outboxCount(id, "SettlePayment")).isZero();
+    }
+
+    @Test
+    void inFlightInUnknownMovesToSent() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_UNKNOWN, deadlineAhead());
+
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
+        assertThat(outboxCount(id, "SettlePayment")).isZero();
+    }
+
+    @Test
+    void duplicateSettledCapturesOnce() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, deadlineAhead());
+        var settled = new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.SETTLED);
+
+        orchestrator.handle(settled);
+        orchestrator.handle(settled);
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.DONE);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_CONFIRMED");
+        assertThat(outboxCount(id, "CaptureReservation")).isEqualTo(1);
+        assertThat(outboxCount(id, "ReleaseReservation")).isZero();
+    }
+
+    @Test
+    void lateAcceptanceAfterTimeoutDoesNotResend() {
+        poller.pause();
+        UUID id = insertValidated();
+        orchestrator.apply(id, Trigger.BALANCE_RESERVED);
+        assertThat(outboxCount(id, "SettlePayment")).isEqualTo(1);
+
+        orchestrator.followUp(id);
+        assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+        orchestrator.handle(new SagaMessage.SettlementAccepted(id));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
+        assertThat(outboxCount(id, "SettlePayment")).isEqualTo(1);
+    }
+
+    @Test
+    void unreachableInSentBacksOff() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, deadlineAhead());
+
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.UNREACHABLE));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+        assertThat(s.attempts()).isEqualTo(1);
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(10));
+        assertThat(outboxCount(id, "ReleaseReservation")).isZero();
+    }
+
+    @Test
+    void neverSeenPastDeadlineSendsCancel() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_UNKNOWN, now().minusSeconds(1));
+        Saga before = sagas.findById(id).orElseThrow();
+        var neverSeen = new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.NEVER_SEEN);
+
+        orchestrator.handle(neverSeen);
+        orchestrator.handle(neverSeen);
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+        assertThat(s.lastTrigger()).isEqualTo(before.lastTrigger());
+        assertThat(s.nextAttemptAt()).isEqualTo(before.nextAttemptAt());
+        assertThat(outboxCount(id, "CancelSettlement")).isEqualTo(1);
+        assertThat(outboxCount(id, "SettlePayment")).isZero();
+        assertThat(outboxCount(id, "ReleaseReservation")).isZero();
+    }
+
+    @Test
+    void inFlightPastDeadlineKeepsPolling() {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_SENT, now().minusSeconds(1));
+
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
+        assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
+        assertThat(outboxCount(id, "CancelSettlement")).isZero();
+    }
+
+    static Stream<Arguments> cancelOutcomes() {
+        return Stream.of(
+                Arguments.of(Outcome.CANCELLED, SagaState.REJECTED, "SETTLEMENT_CANCELLED", "SETTLEMENT_ABANDONED",
+                        "ReleaseReservation"),
+                Arguments.of(Outcome.ALREADY_SETTLED, SagaState.DONE, "SETTLEMENT_CONFIRMED", null,
+                        "CaptureReservation"),
+                Arguments.of(Outcome.ALREADY_REJECTED, SagaState.REJECTED, "SETTLEMENT_REJECTED",
+                        "SETTLEMENT_REJECTED", "ReleaseReservation"),
+                // Inconclusive cancel: funds stay held, the saga backs off and asks again.
+                Arguments.of(Outcome.IN_FLIGHT, SagaState.SETTLEMENT_UNKNOWN, "SETTLEMENT_TIMED_OUT", null, null),
+                Arguments.of(Outcome.UNREACHABLE, SagaState.SETTLEMENT_UNKNOWN, "SETTLEMENT_TIMED_OUT", null, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("cancelOutcomes")
+    void cancelOutcomesMapToTerminalStates(Outcome outcome, SagaState state, String lastTrigger, String reason,
+            String effectMessage) {
+        poller.pause();
+        UUID id = insert(SagaState.SETTLEMENT_UNKNOWN, now().minusSeconds(1));
+
+        orchestrator.handle(new SagaMessage.SettlementCancelResult(id, outcome));
+
+        Saga s = sagas.findById(id).orElseThrow();
+        assertThat(s.state()).isEqualTo(state);
+        assertThat(s.lastTrigger()).isEqualTo(lastTrigger);
+        assertThat(s.reason()).isEqualTo(reason);
+        if (effectMessage == null) {
+            assertThat(s.attempts()).isEqualTo(1);
+            assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(10));
+            assertThat(outboxCount(id, "ReleaseReservation")).isZero();
+            assertThat(outboxCount(id, "CaptureReservation")).isZero();
+        } else {
+            assertThat(outboxCount(id, effectMessage)).isEqualTo(1);
+        }
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private Instant deadlineAhead() {
+        return now().plusSeconds(1800);
+    }
+
+    private UUID insert(SagaState state, Instant deadlineAt) {
+        return insert(state, deadlineAt, 0);
+    }
+
+    /** Inserts a saga as if it had just entered {@code state}; lastTrigger is a plausible way in. */
+    private UUID insert(SagaState state, Instant deadlineAt, int attempts) {
+        UUID id = UUID.randomUUID();
+        String lastTrigger = switch (state) {
+            case RESERVED_BALANCE -> "BALANCE_RESERVED";
+            case SETTLEMENT_SENT -> "SETTLEMENT_ACCEPTED";
+            case SETTLEMENT_UNKNOWN -> "SETTLEMENT_TIMED_OUT";
+            default -> throw new IllegalArgumentException(state.name());
+        };
+        sagas.insert(new Saga(id, state, null, lastTrigger, "0", 15_000, "ACC", "stl-" + id, attempts, 0,
+                now().plusSeconds(5), deadlineAt, now().minusSeconds(60), now().minusSeconds(30)));
+        return id;
+    }
+
+    private int outboxCount(UUID sagaId, String messageType) {
+        return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = ?",
+                Integer.class, sagaId, messageType);
     }
 }

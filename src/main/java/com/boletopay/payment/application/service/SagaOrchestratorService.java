@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The only writer of {@code saga} and {@code saga_transition}. Built in {@code PaymentConfig}. Each public method is a
  * transaction boundary, so callers in other classes must go through the injected bean (the Spring proxy).
  * <p>
- * Only {@link #handle} is an inbound port. {@link #start}, {@link #apply} and {@link #recordInconclusive} are the
- * saga engine shared by the payment use cases, which depend on this class directly.
+ * Only {@link #handle} is an inbound port. {@link #start}, {@link #apply}, {@link #followUp} and
+ * {@link #recordInconclusive} are the saga engine shared by the payment use cases, which depend on this class
+ * directly.
  */
 public class SagaOrchestratorService implements SagaOrchestratorUseCase {
 
@@ -164,10 +165,87 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
             case SagaMessage.SettlementOutcomeUnknown e -> apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
             case SagaMessage.ReservationCaptured e -> recordReservationOutcome(id, e);
             case SagaMessage.ReservationReleased e -> recordReservationOutcome(id, e);
-            case SagaMessage.SettlementAccepted e -> log.info("Ignoring {} until async settlement is wired", e);
-            case SagaMessage.SettlementStatus e -> log.info("Ignoring {} until async settlement is wired", e);
-            case SagaMessage.SettlementCancelResult e -> log.info("Ignoring {} until async settlement is wired", e);
+            case SagaMessage.SettlementAccepted e -> apply(id, Trigger.SETTLEMENT_ACCEPTED);
+            case SagaMessage.SettlementStatus e -> onSettlementStatus(id, e.status());
+            case SagaMessage.SettlementCancelResult e -> {
+                switch (e.outcome()) {
+                    case CANCELLED -> apply(id, Trigger.SETTLEMENT_CANCELLED);
+                    case ALREADY_SETTLED -> apply(id, Trigger.SETTLEMENT_CONFIRMED);
+                    case ALREADY_REJECTED -> apply(id, Trigger.SETTLEMENT_REJECTED);
+                    case IN_FLIGHT, UNREACHABLE -> recordInconclusive(id);
+                }
+            }
             case SagaMessage.Command c -> log.info("Ignoring command {} on events topic", c.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The scheduler's step for a due saga: times out an unacknowledged {@code SettlePayment}, or asks settlement for
+     * the outcome. A query already waiting in the outbox is not appended twice.
+     */
+    @Transactional
+    public void followUp(UUID sagaId) {
+        Optional<Saga> locked = sagas.lockById(sagaId);
+        if (locked.isEmpty()) {
+            log.info("Ignoring follow-up for unknown saga {}", sagaId);
+            return;
+        }
+        Saga saga = locked.get();
+        switch (saga.state()) {
+            case RESERVED_BALANCE -> apply(sagaId, Trigger.SETTLEMENT_TIMED_OUT);
+            case SETTLEMENT_SENT, SETTLEMENT_UNKNOWN -> {
+                if (!outbox.hasUnsent(sagaId, "QuerySettlement")) {
+                    outbox.append(new SagaMessage.QuerySettlement(sagaId, saga.settlementKey()));
+                }
+            }
+            default -> log.info("Ignoring follow-up sagaId={} state={}", sagaId, saga.state());
+        }
+    }
+
+    /** Maps a reply to {@code QuerySettlement}; replies in any state but SENT or UNKNOWN are ignored. */
+    private void onSettlementStatus(UUID sagaId, SagaMessage.SettlementStatus.Status status) {
+        Optional<Saga> locked = sagas.lockById(sagaId);
+        if (locked.isEmpty()) {
+            log.info("Ignoring {} for unknown saga {}", status, sagaId);
+            return;
+        }
+        Saga saga = locked.get();
+        SagaState state = saga.state();
+        if (state != SagaState.SETTLEMENT_SENT && state != SagaState.SETTLEMENT_UNKNOWN) {
+            log.info("Ignoring settlement status sagaId={} state={} status={}", sagaId, state, status);
+            return;
+        }
+        Instant now = now();
+        switch (status) {
+            case SETTLED -> apply(sagaId, Trigger.SETTLEMENT_CONFIRMED);
+            case REJECTED -> apply(sagaId, Trigger.SETTLEMENT_REJECTED);
+            case IN_FLIGHT -> {
+                if (!now.isBefore(saga.deadlineAt())) {
+                    log.warn("Settlement still in flight past deadline sagaId={} deadline={}", sagaId,
+                            saga.deadlineAt());
+                }
+                if (state == SagaState.SETTLEMENT_UNKNOWN) {
+                    apply(sagaId, Trigger.SETTLEMENT_ACCEPTED);
+                } else {
+                    // Fixed poll, no backoff: settlement has the payment and is still working on it.
+                    sagas.update(withSchedule(saga, saga.attempts(), now.plus(pollInterval), now));
+                }
+            }
+            case NEVER_SEEN -> {
+                if (!now.isBefore(saga.deadlineAt())) {
+                    // Past the deadline a resend would be too late to pay: make sure settlement never pays it.
+                    if (!outbox.hasUnsent(sagaId, "CancelSettlement")) {
+                        outbox.append(new SagaMessage.CancelSettlement(sagaId, saga.settlementKey()));
+                    }
+                    return;
+                }
+                if (state == SagaState.SETTLEMENT_SENT) {
+                    log.error("Settlement lost an accepted payment, resending sagaId={} key={}", sagaId,
+                            saga.settlementKey());
+                }
+                apply(sagaId, Trigger.SETTLEMENT_NOT_SEEN);
+            }
+            case UNREACHABLE -> recordInconclusive(sagaId);
         }
     }
 
@@ -189,15 +267,19 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         }
         Saga s = locked.get();
         // Row is locked FOR UPDATE, so a concurrent terminal transition cannot slip in after this check.
-        if (s.state() != SagaState.SETTLEMENT_UNKNOWN) {
+        if (s.state() != SagaState.SETTLEMENT_SENT && s.state() != SagaState.SETTLEMENT_UNKNOWN) {
             return;
         }
         Instant now = now();
         int attempts = s.attempts() + 1;
         long backoffMillis = Math.min(5_000L * (1L << Math.min(attempts, 20)), 300_000L);
-        sagas.update(new Saga(s.id(), s.state(), s.reason(), s.lastTrigger(), s.barcode(), s.amountCents(),
-                s.payerAccountId(), s.settlementKey(), attempts, s.resendCount(),
-                now.plusMillis(backoffMillis), s.deadlineAt(), s.createdAt(), now));
+        sagas.update(withSchedule(s, attempts, now.plusMillis(backoffMillis), now));
+    }
+
+    private static Saga withSchedule(Saga s, int attempts, Instant nextAttemptAt, Instant now) {
+        return new Saga(s.id(), s.state(), s.reason(), s.lastTrigger(), s.barcode(), s.amountCents(),
+                s.payerAccountId(), s.settlementKey(), attempts, s.resendCount(), nextAttemptAt, s.deadlineAt(),
+                s.createdAt(), now);
     }
 
     private Instant now() {
