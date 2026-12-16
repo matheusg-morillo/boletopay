@@ -30,8 +30,8 @@ spring:
       ack-mode: record
   task:
     scheduling:
-      # Outbox dispatcher and reconciliation each get a thread: a reconciliation batch stuck on a hanging
-      # settlement service must not stop outbox rows from being published.
+      # The outbox dispatcher and the scheduler each get a thread, so a large claim batch does not delay
+      # publishing.
       pool:
         size: 2
 

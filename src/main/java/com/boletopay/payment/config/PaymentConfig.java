@@ -2,7 +2,6 @@ package com.boletopay.payment.config;
 
 import com.boletopay.payment.application.port.out.IdempotencyRepository;
 import com.boletopay.payment.application.port.out.SagaRepository;
-import com.boletopay.payment.application.port.out.SettlementStatusGateway;
 import com.boletopay.payment.application.service.ReconcileSettlementsService;
 import com.boletopay.payment.application.service.SagaOrchestratorService;
 import com.boletopay.payment.domain.boleto.BoletoParser;
@@ -29,8 +28,8 @@ public class PaymentConfig {
 
     @Bean
     ReconcileSettlementsService reconcileSettlements(SagaRepository sagas, SagaOrchestratorService orchestrator,
-            SettlementStatusGateway settlement, ReconciliationProperties props, Clock clock) {
-        return new ReconcileSettlementsService(sagas, orchestrator, settlement,
+            ReconciliationProperties props, Clock clock) {
+        return new ReconcileSettlementsService(sagas, orchestrator,
                 new ReconcileSettlementsService.Settings(props.lease(), props.batch()), clock);
     }
 }

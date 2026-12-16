@@ -125,11 +125,6 @@ class StartPaymentServiceTest {
         }
 
         @Override
-        public List<UUID> findTimedOut(Instant now, int limit) {
-            return List.of();
-        }
-
-        @Override
         public List<Saga> claimDue(Instant now, Duration lease, int limit) {
             return List.of();
         }
