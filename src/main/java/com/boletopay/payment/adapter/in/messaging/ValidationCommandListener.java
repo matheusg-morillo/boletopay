@@ -27,10 +27,12 @@ public class ValidationCommandListener {
     SagaMessage message = codec.decode(payload);
     MDC.put("sagaId", String.valueOf(message.sagaId()));
     try {
-      if (message instanceof SagaMessage.ValidateBarcode c) {
-        validation.validate(c);
-      } else {
+      if (!(message instanceof SagaMessage.ValidationCommand command)) {
         log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
+        return;
+      }
+      switch (command) {
+        case SagaMessage.ValidateBarcode c -> validation.validate(c);
       }
     } finally {
       MDC.remove("sagaId");

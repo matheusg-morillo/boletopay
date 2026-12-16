@@ -35,11 +35,14 @@ public class BalanceCommandListener {
     SagaMessage message = codec.decode(payload);
     MDC.put("sagaId", String.valueOf(message.sagaId()));
     try {
-      switch (message) {
+      if (!(message instanceof SagaMessage.BalanceCommand command)) {
+        log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
+        return;
+      }
+      switch (command) {
         case SagaMessage.ReserveBalance c -> reserve.reserve(c);
         case SagaMessage.CaptureReservation c -> capture.capture(c);
         case SagaMessage.ReleaseReservation c -> release.release(c);
-        default -> log.debug("Ignoring {} on commands topic", message.getClass().getSimpleName());
       }
     } finally {
       MDC.remove("sagaId");

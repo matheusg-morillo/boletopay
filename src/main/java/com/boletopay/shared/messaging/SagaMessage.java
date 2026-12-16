@@ -32,29 +32,41 @@ public sealed interface SagaMessage {
   sealed interface Command extends SagaMessage {
   }
 
+  /** Commands consumed by the barcode validation listener. */
+  sealed interface ValidationCommand extends Command {
+  }
+
+  /** Commands consumed by the balance listener. */
+  sealed interface BalanceCommand extends Command {
+  }
+
+  /** Commands consumed by the settlement listener. */
+  sealed interface SettlementCommand extends Command {
+  }
+
   /** Events (participants to orchestrator). */
   sealed interface Event extends SagaMessage {
   }
 
-  record ValidateBarcode(UUID sagaId, String barcode) implements Command {
+  record ValidateBarcode(UUID sagaId, String barcode) implements ValidationCommand {
   }
 
-  record ReserveBalance(UUID sagaId, String accountId, long amountCents) implements Command {
+  record ReserveBalance(UUID sagaId, String accountId, long amountCents) implements BalanceCommand {
   }
 
-  record SettlePayment(UUID sagaId, String settlementKey, long amountCents) implements Command {
+  record SettlePayment(UUID sagaId, String settlementKey, long amountCents) implements SettlementCommand {
   }
 
-  record QuerySettlement(UUID sagaId, String settlementKey) implements Command {
+  record QuerySettlement(UUID sagaId, String settlementKey) implements SettlementCommand {
   }
 
-  record CancelSettlement(UUID sagaId, String settlementKey) implements Command {
+  record CancelSettlement(UUID sagaId, String settlementKey) implements SettlementCommand {
   }
 
-  record CaptureReservation(UUID sagaId) implements Command {
+  record CaptureReservation(UUID sagaId) implements BalanceCommand {
   }
 
-  record ReleaseReservation(UUID sagaId) implements Command {
+  record ReleaseReservation(UUID sagaId) implements BalanceCommand {
   }
 
   record BarcodeValidated(UUID sagaId) implements Event {

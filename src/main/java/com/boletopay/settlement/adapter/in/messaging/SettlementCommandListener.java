@@ -31,11 +31,14 @@ public class SettlementCommandListener {
     SagaMessage message = codec.decode(payload);
     MDC.put("sagaId", String.valueOf(message.sagaId()));
     try {
-      switch (message) {
+      if (!(message instanceof SagaMessage.SettlementCommand command)) {
+        log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
+        return;
+      }
+      switch (command) {
         case SagaMessage.SettlePayment c -> settlement.settle(c);
         case SagaMessage.QuerySettlement c -> followUp.query(c);
         case SagaMessage.CancelSettlement c -> followUp.cancel(c);
-        default -> log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
       }
     } finally {
       MDC.remove("sagaId");
