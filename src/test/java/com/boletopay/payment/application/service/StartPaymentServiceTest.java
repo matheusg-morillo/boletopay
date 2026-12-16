@@ -39,7 +39,7 @@ class StartPaymentServiceTest {
     private final FakeEvents events = new FakeEvents();
     private final StartPaymentService startPayment = new StartPaymentService(
             new BoletoParser(clock), accounts,
-            new SagaOrchestratorService(sagas, idempotency, events, Duration.ofMinutes(5), Duration.ofSeconds(30), clock), sagas);
+            new SagaOrchestratorService(sagas, idempotency, events, Duration.ofMinutes(5), Duration.ofSeconds(30), Duration.ofSeconds(2), clock), sagas);
 
     @Test
     void unknownAccountIsRejectedBeforeAnySagaExists() {

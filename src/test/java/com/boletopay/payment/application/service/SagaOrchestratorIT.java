@@ -20,34 +20,52 @@ class SagaOrchestratorIT extends IntegrationTest {
     @Autowired SagaOrchestratorService orchestrator;
 
     @Test
-    void sentSettlementWaitsStaleAfterThenTimesOutToUnknown() {
-        UUID id = UUID.randomUUID();
+    void acceptanceTimeoutAndResendFollowOneStepEach() {
+        UUID id = insertValidated();
+        UUID second = insertValidated();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        sagas.insert(new Saga(id, SagaState.VALIDATED, null, "BARCODE_VALIDATED", "0", 15_000, "ACC", null, 0, 0,
-                null, now.plusSeconds(1800), now.minusSeconds(60), now.minusSeconds(30)));
-        // Keeps SettlePayment in the outbox, so no settlement answer moves the saga between the calls below.
+        // Keeps SettlePayment in the outbox, so no settlement answer moves the sagas between the calls below.
         poller.pause();
         try {
             orchestrator.apply(id, Trigger.BALANCE_RESERVED);
             Saga s = sagas.findById(id).orElseThrow();
-            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+            assertThat(s.state()).isEqualTo(SagaState.RESERVED_BALANCE);
             assertThat(s.settlementKey()).isEqualTo("stl-" + id);
             assertThat(s.nextAttemptAt()).isEqualTo(now.plusSeconds(30));
+            var last = sagas.history(id).getLast();
+            assertThat(last.from()).isEqualTo(SagaState.VALIDATED);
+            assertThat(last.to()).isEqualTo(SagaState.RESERVED_BALANCE);
 
-            clock.advance(Duration.ofSeconds(40));
-            orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
-            s = sagas.findById(id).orElseThrow();
-            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
-            assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_TIMED_OUT");
-            assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS));
-
-            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+            orchestrator.apply(id, Trigger.SETTLEMENT_ACCEPTED);
             s = sagas.findById(id).orElseThrow();
             assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
-            assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(30));
+            assertThat(s.nextAttemptAt()).isEqualTo(now.plusSeconds(2));
+
+            orchestrator.apply(second, Trigger.BALANCE_RESERVED);
+            clock.advance(Duration.ofSeconds(40));
+            Instant later = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            orchestrator.apply(second, Trigger.SETTLEMENT_TIMED_OUT);
+            s = sagas.findById(second).orElseThrow();
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.nextAttemptAt()).isEqualTo(later);
+            assertThat(s.attempts()).isZero();
+
+            orchestrator.apply(second, Trigger.SETTLEMENT_NOT_SEEN);
+            s = sagas.findById(second).orElseThrow();
+            assertThat(s.state()).isEqualTo(SagaState.RESERVED_BALANCE);
+            assertThat(s.resendCount()).isEqualTo(1);
+            assertThat(s.nextAttemptAt()).isEqualTo(later.plusSeconds(30));
         } finally {
             poller.resume();
         }
+    }
+
+    private UUID insertValidated() {
+        UUID id = UUID.randomUUID();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        sagas.insert(new Saga(id, SagaState.VALIDATED, null, "BARCODE_VALIDATED", "0", 15_000, "ACC", null, 0, 0,
+                null, now.plusSeconds(1800), now.minusSeconds(60), now.minusSeconds(30)));
+        return id;
     }
 
     @Test
@@ -56,7 +74,7 @@ class SagaOrchestratorIT extends IntegrationTest {
         // confirmation could move the saga to DONE between the calls below.
         UUID id = UUID.randomUUID();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "BALANCE_RESERVED", "0", 15_000, "ACC",
+        sagas.insert(new Saga(id, SagaState.RESERVED_BALANCE, null, "BALANCE_RESERVED", "0", 15_000, "ACC",
                 "stl-" + id, 0, 0, now.plusSeconds(30), now.plusSeconds(1800), now.minusSeconds(60),
                 now.minusSeconds(30)));
 

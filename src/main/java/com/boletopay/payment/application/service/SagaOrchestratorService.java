@@ -45,20 +45,23 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     private final IdempotencyRepository idempotency;
     private final EventPublisher outbox;
     private final Duration settlementWindow;
-    private final Duration staleAfter;
+    private final Duration acceptTimeout;
+    private final Duration pollInterval;
     private final Clock clock;
 
     /**
-     * @param staleAfter how long a saga stays in {@code SETTLEMENT_SENT} waiting for the answer before
-     *                   reconciliation times it out to {@code SETTLEMENT_UNKNOWN}
+     * @param acceptTimeout how long a saga stays in {@code RESERVED_BALANCE} waiting for settlement to accept the
+     *                      payment before reconciliation times it out to {@code SETTLEMENT_UNKNOWN}
+     * @param pollInterval  how often a {@code SETTLEMENT_SENT} saga is asked for its outcome
      */
     public SagaOrchestratorService(SagaRepository sagas, IdempotencyRepository idempotency, EventPublisher outbox,
-            Duration settlementWindow, Duration staleAfter, Clock clock) {
+            Duration settlementWindow, Duration acceptTimeout, Duration pollInterval, Clock clock) {
         this.sagas = sagas;
         this.idempotency = idempotency;
         this.outbox = outbox;
         this.settlementWindow = settlementWindow;
-        this.staleAfter = staleAfter;
+        this.acceptTimeout = acceptTimeout;
+        this.pollInterval = pollInterval;
         this.clock = clock;
     }
 
@@ -97,21 +100,21 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         Transition t = next.get();
         Instant now = now();
         SagaState from = saga.state();
-        for (SagaState to : t.path()) {
-            sagas.recordTransition(sagaId, from, to, trigger.name(), now);
-            from = to;
-        }
-        SagaState to = from;
+        SagaState to = t.to();
+        sagas.recordTransition(sagaId, from, to, trigger.name(), now);
         String key = saga.settlementKey();
         int attempts = saga.attempts();
         int resendCount = saga.resendCount();
         Instant nextAttemptAt = saga.nextAttemptAt();
         if (t.effect() == Effect.SETTLE_PAYMENT) {
-            // First send or resend: the answer gets staleAfter to arrive before reconciliation times it out.
+            // First send or resend: settlement gets acceptTimeout to accept before reconciliation times it out.
             if (key == null) {
                 key = "stl-" + sagaId;
             }
-            nextAttemptAt = now.plus(staleAfter);
+            nextAttemptAt = now.plus(acceptTimeout);
+        }
+        if (trigger == Trigger.SETTLEMENT_ACCEPTED) {
+            nextAttemptAt = now.plus(pollInterval);
         }
         if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
             resendCount++;

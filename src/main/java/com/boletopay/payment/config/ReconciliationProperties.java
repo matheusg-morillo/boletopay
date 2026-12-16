@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("reconciliation")
 public record ReconciliationProperties(
         @DefaultValue("true") boolean enabled,
-        @DefaultValue("5s") Duration interval,
-        @DefaultValue("30s") Duration staleAfter,
+        @DefaultValue("1s") Duration interval,
         @DefaultValue("30s") Duration lease,
         @DefaultValue("20") int batch) {}
