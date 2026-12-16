@@ -1,0 +1,23 @@
+src/main/java/com/boletopay/payment/adapter/in/messaging/PaymentEventListener.java
+  s_6cf6bcc4dd2f0e::t_3c037bf327497f 6-7,15-16,30-34
+src/main/java/com/boletopay/payment/application/port/in/SagaOrchestratorUseCase.java
+  s_6cf6bcc4dd2f0e::t_3c037bf327497f 8
+src/main/java/com/boletopay/payment/application/service/SagaOrchestratorService.java
+  s_6cf6bcc4dd2f0e::t_3c037bf327497f 167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0050b450f1bb01af1d0aaff74dd880213bb36d10",
+  "prompts": {},
+  "sessions": {
+    "s_6cf6bcc4dd2f0e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1049edf3-5ceb-412e-a712-64bbb9b7cdb5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
