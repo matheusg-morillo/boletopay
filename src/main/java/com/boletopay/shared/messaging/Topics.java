@@ -11,6 +11,8 @@ public final class Topics {
     public static String of(SagaMessage m) {
         return switch (m) {
             case SagaMessage.SettlePayment x -> SETTLEMENT_COMMANDS;
+            case SagaMessage.QuerySettlement x -> SETTLEMENT_COMMANDS;
+            case SagaMessage.CancelSettlement x -> SETTLEMENT_COMMANDS;
             case SagaMessage.Command x -> PAYMENT_COMMANDS;
             case SagaMessage.Event x -> PAYMENT_EVENTS;
         };

@@ -19,7 +19,12 @@ import java.util.UUID;
     @JsonSubTypes.Type(value = SagaMessage.SettlementRejected.class, name = "SettlementRejected"),
     @JsonSubTypes.Type(value = SagaMessage.SettlementOutcomeUnknown.class, name = "SettlementOutcomeUnknown"),
     @JsonSubTypes.Type(value = SagaMessage.ReservationCaptured.class, name = "ReservationCaptured"),
-    @JsonSubTypes.Type(value = SagaMessage.ReservationReleased.class, name = "ReservationReleased")
+    @JsonSubTypes.Type(value = SagaMessage.ReservationReleased.class, name = "ReservationReleased"),
+    @JsonSubTypes.Type(value = SagaMessage.QuerySettlement.class, name = "QuerySettlement"),
+    @JsonSubTypes.Type(value = SagaMessage.CancelSettlement.class, name = "CancelSettlement"),
+    @JsonSubTypes.Type(value = SagaMessage.SettlementAccepted.class, name = "SettlementAccepted"),
+    @JsonSubTypes.Type(value = SagaMessage.SettlementStatus.class, name = "SettlementStatus"),
+    @JsonSubTypes.Type(value = SagaMessage.SettlementCancelResult.class, name = "SettlementCancelResult")
 })
 public sealed interface SagaMessage {
 
@@ -36,6 +41,10 @@ public sealed interface SagaMessage {
     record ReserveBalance(UUID sagaId, String accountId, long amountCents) implements Command {}
 
     record SettlePayment(UUID sagaId, String settlementKey, long amountCents) implements Command {}
+
+    record QuerySettlement(UUID sagaId, String settlementKey) implements Command {}
+
+    record CancelSettlement(UUID sagaId, String settlementKey) implements Command {}
 
     record CaptureReservation(UUID sagaId) implements Command {}
 
@@ -58,4 +67,14 @@ public sealed interface SagaMessage {
     record ReservationCaptured(UUID sagaId) implements Event {}
 
     record ReservationReleased(UUID sagaId) implements Event {}
+
+    record SettlementAccepted(UUID sagaId) implements Event {}
+
+    record SettlementStatus(UUID sagaId, Status status) implements Event {
+        public enum Status { SETTLED, REJECTED, IN_FLIGHT, NEVER_SEEN, UNREACHABLE }
+    }
+
+    record SettlementCancelResult(UUID sagaId, Outcome outcome) implements Event {
+        public enum Outcome { CANCELLED, ALREADY_SETTLED, ALREADY_REJECTED, IN_FLIGHT, UNREACHABLE }
+    }
 }

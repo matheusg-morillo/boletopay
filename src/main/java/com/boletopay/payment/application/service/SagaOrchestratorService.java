@@ -161,6 +161,9 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
             case SagaMessage.SettlementOutcomeUnknown e -> apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
             case SagaMessage.ReservationCaptured e -> recordReservationOutcome(id, e);
             case SagaMessage.ReservationReleased e -> recordReservationOutcome(id, e);
+            case SagaMessage.SettlementAccepted e -> log.info("Ignoring {} until async settlement is wired", e);
+            case SagaMessage.SettlementStatus e -> log.info("Ignoring {} until async settlement is wired", e);
+            case SagaMessage.SettlementCancelResult e -> log.info("Ignoring {} until async settlement is wired", e);
             case SagaMessage.Command c -> log.info("Ignoring command {} on events topic", c.getClass().getSimpleName());
         }
     }

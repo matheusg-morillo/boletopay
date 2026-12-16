@@ -6,6 +6,7 @@ import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.Topics;
 import com.boletopay.shared.messaging.SagaMessage.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,5 +46,26 @@ class MessageCodecTest {
         assertThat(Topics.of(new SettlePayment(ID, "stl-x", 1))).isEqualTo("settlement.commands");
         assertThat(Topics.of(new ReserveBalance(ID, "ACC-001", 1))).isEqualTo("payment.commands");
         assertThat(Topics.of(new BalanceReserved(ID))).isEqualTo("payment.events");
+    }
+
+    @Test
+    void newSettlementMessagesRoundTrip() {
+        UUID id = UUID.randomUUID();
+        for (SagaMessage m : List.of(
+                new SagaMessage.QuerySettlement(id, "stl-" + id),
+                new SagaMessage.CancelSettlement(id, "stl-" + id),
+                new SagaMessage.SettlementAccepted(id),
+                new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.IN_FLIGHT),
+                new SagaMessage.SettlementCancelResult(id, SagaMessage.SettlementCancelResult.Outcome.ALREADY_SETTLED))) {
+            assertThat(codec.decode(codec.encode(m))).isEqualTo(m);
+        }
+    }
+
+    @Test
+    void settlementCommandsGoToSettlementTopic() {
+        UUID id = UUID.randomUUID();
+        assertThat(Topics.of(new SagaMessage.QuerySettlement(id, "k"))).isEqualTo(Topics.SETTLEMENT_COMMANDS);
+        assertThat(Topics.of(new SagaMessage.CancelSettlement(id, "k"))).isEqualTo(Topics.SETTLEMENT_COMMANDS);
+        assertThat(Topics.of(new SagaMessage.SettlementAccepted(id))).isEqualTo(Topics.PAYMENT_EVENTS);
     }
 }
