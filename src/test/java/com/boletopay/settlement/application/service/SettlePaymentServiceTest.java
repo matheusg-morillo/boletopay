@@ -4,15 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.application.port.out.EventPublisher;
-import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.config.SettlementProperties;
 import com.boletopay.settlement.adapter.out.http.SettlementResilience;
@@ -48,24 +47,21 @@ class SettlePaymentServiceTest {
     }
 
     @Test
-    void rejectionIsNotRetried() {
-        when(client.settle(anyString(), anyLong())).thenReturn(SettleResult.REJECTED);
-
+    void acceptedPublishesAccepted() {
         participant.settle(cmd);
 
         verify(client, times(1)).settle(cmd.settlementKey(), 15_000);
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementRejected(id));
+        assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
     }
 
     @Test
     void timeoutsRetryThreeTimesThenReportUnknown() {
-        when(client.settle(anyString(), anyLong())).thenThrow(new SettlementUnavailableException("timeout"));
+        doThrow(new SettlementUnavailableException("timeout")).when(client).settle(anyString(), anyLong());
 
         participant.settle(cmd);
 
         verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
         assertThat(appended()).isEqualTo(new SagaMessage.SettlementOutcomeUnknown(id));
-        verify(outbox, never()).append(new SagaMessage.SettlementRejected(id));
     }
 
     @Test
@@ -79,15 +75,15 @@ class SettlePaymentServiceTest {
     }
 
     @Test
-    void transientFailureThenSuccessConfirms() {
-        when(client.settle(anyString(), anyLong()))
-                .thenThrow(new SettlementUnavailableException("503"))
-                .thenThrow(new SettlementUnavailableException("503"))
-                .thenReturn(SettleResult.SETTLED);
+    void transientFailureThenAcceptPublishesAccepted() {
+        doThrow(new SettlementUnavailableException("503"))
+                .doThrow(new SettlementUnavailableException("503"))
+                .doNothing()
+                .when(client).settle(anyString(), anyLong());
 
         participant.settle(cmd);
 
         verify(client, times(3)).settle(cmd.settlementKey(), 15_000);
-        assertThat(appended()).isEqualTo(new SagaMessage.SettlementConfirmed(id));
+        assertThat(appended()).isEqualTo(new SagaMessage.SettlementAccepted(id));
     }
 }

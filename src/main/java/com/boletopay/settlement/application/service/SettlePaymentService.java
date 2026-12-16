@@ -3,7 +3,6 @@ package com.boletopay.settlement.application.service;
 import com.boletopay.settlement.application.port.in.SettlePaymentUseCase;
 import com.boletopay.settlement.application.port.out.CallProtection;
 import com.boletopay.settlement.application.port.out.SettlementProvider;
-import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
@@ -35,10 +34,11 @@ public class SettlePaymentService implements SettlePaymentUseCase {
     public void settle(SagaMessage.SettlePayment cmd) {
         SagaMessage reply;
         try {
-            SettleResult result = protection.protect(() -> client.settle(cmd.settlementKey(), cmd.amountCents()));
-            reply = result == SettleResult.SETTLED
-                    ? new SagaMessage.SettlementConfirmed(cmd.sagaId())
-                    : new SagaMessage.SettlementRejected(cmd.sagaId());
+            protection.protect(() -> {
+                client.settle(cmd.settlementKey(), cmd.amountCents());
+                return null;
+            });
+            reply = new SagaMessage.SettlementAccepted(cmd.sagaId());
         } catch (SettlementUnavailableException e) {
             log.warn("Settlement outcome unknown for key {}: {}", cmd.settlementKey(), e.getClass().getSimpleName());
             reply = new SagaMessage.SettlementOutcomeUnknown(cmd.sagaId());

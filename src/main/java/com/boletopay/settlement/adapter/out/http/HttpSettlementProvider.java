@@ -4,10 +4,10 @@ import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.config.SettlementProperties;
 import com.boletopay.settlement.domain.CancelResult;
 import com.boletopay.settlement.domain.QueryResult;
-import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.net.http.HttpClient;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -32,9 +32,16 @@ public class HttpSettlementProvider implements SettlementProvider {
     }
 
     @Override
-    public SettleResult settle(String key, long amountCents) {
-        return SettleResult.valueOf(status(() -> http.post().uri("/settlements/{k}", key)
-                .body(Map.of("amountCents", amountCents)).retrieve().body(Map.class)));
+    public void settle(String key, long amountCents) {
+        try {
+            ResponseEntity<Void> response = http.post().uri("/settlements/{k}", key)
+                    .body(Map.of("amountCents", amountCents)).retrieve().toBodilessEntity();
+            if (response.getStatusCode().value() != 202) {
+                throw new SettlementUnavailableException("Settlement system answered " + response.getStatusCode());
+            }
+        } catch (ResourceAccessException e) {
+            throw new SettlementUnavailableException("Settlement system unreachable or timed out", e);
+        }
     }
 
     @Override

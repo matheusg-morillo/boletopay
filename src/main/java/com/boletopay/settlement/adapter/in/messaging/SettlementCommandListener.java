@@ -1,6 +1,7 @@
 package com.boletopay.settlement.adapter.in.messaging;
 
 import com.boletopay.settlement.application.port.in.SettlePaymentUseCase;
+import com.boletopay.settlement.application.port.in.SettlementFollowUpUseCase;
 import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
 import org.slf4j.Logger;
@@ -16,10 +17,13 @@ public class SettlementCommandListener {
 
     private final MessageCodec codec;
     private final SettlePaymentUseCase settlement;
+    private final SettlementFollowUpUseCase followUp;
 
-    public SettlementCommandListener(MessageCodec codec, SettlePaymentUseCase settlement) {
+    public SettlementCommandListener(MessageCodec codec, SettlePaymentUseCase settlement,
+            SettlementFollowUpUseCase followUp) {
         this.codec = codec;
         this.settlement = settlement;
+        this.followUp = followUp;
     }
 
     @KafkaListener(topics = "settlement.commands", groupId = "settlement")
@@ -27,10 +31,11 @@ public class SettlementCommandListener {
         SagaMessage message = codec.decode(payload);
         MDC.put("sagaId", String.valueOf(message.sagaId()));
         try {
-            if (message instanceof SagaMessage.SettlePayment c) {
-                settlement.settle(c);
-            } else {
-                log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
+            switch (message) {
+                case SagaMessage.SettlePayment c -> settlement.settle(c);
+                case SagaMessage.QuerySettlement c -> followUp.query(c);
+                case SagaMessage.CancelSettlement c -> followUp.cancel(c);
+                default -> log.info("Ignoring {} on settlement topic", message.getClass().getSimpleName());
             }
         } finally {
             MDC.remove("sagaId");

@@ -28,8 +28,6 @@ class MessageCodecTest {
                 new BarcodeInvalid(ID, "bad"),
                 new BalanceReserved(ID),
                 new InsufficientFunds(ID),
-                new SettlementConfirmed(ID),
-                new SettlementRejected(ID),
                 new SettlementOutcomeUnknown(ID),
                 new ReservationCaptured(ID),
                 new ReservationReleased(ID));

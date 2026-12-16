@@ -13,7 +13,6 @@ import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.payment.domain.saga.Trigger;
-import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -226,8 +225,8 @@ class ReconciliationIT extends IntegrationTest {
         runUntilQueried(id);
         awaitReservation(id, "RELEASED");
 
-        assertThat(faults.settle(key(id), AMOUNT_HAPPY)).isEqualTo(SettleResult.REJECTED);
-        orchestrator.handle(new SagaMessage.SettlementRejected(id));
+        faults.settle(key(id), AMOUNT_HAPPY);
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.REJECTED));
 
         assertThat(saga(id).state()).isEqualTo(SagaState.REJECTED);
         assertThat(saga(id).reason()).isEqualTo("SETTLEMENT_ABANDONED");

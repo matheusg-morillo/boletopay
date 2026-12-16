@@ -15,8 +15,6 @@ import java.util.UUID;
     @JsonSubTypes.Type(value = SagaMessage.BarcodeInvalid.class, name = "BarcodeInvalid"),
     @JsonSubTypes.Type(value = SagaMessage.BalanceReserved.class, name = "BalanceReserved"),
     @JsonSubTypes.Type(value = SagaMessage.InsufficientFunds.class, name = "InsufficientFunds"),
-    @JsonSubTypes.Type(value = SagaMessage.SettlementConfirmed.class, name = "SettlementConfirmed"),
-    @JsonSubTypes.Type(value = SagaMessage.SettlementRejected.class, name = "SettlementRejected"),
     @JsonSubTypes.Type(value = SagaMessage.SettlementOutcomeUnknown.class, name = "SettlementOutcomeUnknown"),
     @JsonSubTypes.Type(value = SagaMessage.ReservationCaptured.class, name = "ReservationCaptured"),
     @JsonSubTypes.Type(value = SagaMessage.ReservationReleased.class, name = "ReservationReleased"),
@@ -58,9 +56,6 @@ public sealed interface SagaMessage {
 
     record InsufficientFunds(UUID sagaId) implements Event {}
 
-    record SettlementConfirmed(UUID sagaId) implements Event {}
-
-    record SettlementRejected(UUID sagaId) implements Event {}
 
     record SettlementOutcomeUnknown(UUID sagaId) implements Event {}
 

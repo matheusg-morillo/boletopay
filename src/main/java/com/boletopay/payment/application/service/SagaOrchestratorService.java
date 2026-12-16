@@ -160,8 +160,6 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
             case SagaMessage.BarcodeInvalid e -> apply(id, Trigger.BARCODE_INVALID);
             case SagaMessage.BalanceReserved e -> apply(id, Trigger.BALANCE_RESERVED);
             case SagaMessage.InsufficientFunds e -> apply(id, Trigger.INSUFFICIENT_FUNDS);
-            case SagaMessage.SettlementConfirmed e -> apply(id, Trigger.SETTLEMENT_CONFIRMED);
-            case SagaMessage.SettlementRejected e -> apply(id, Trigger.SETTLEMENT_REJECTED);
             case SagaMessage.SettlementOutcomeUnknown e -> apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
             case SagaMessage.ReservationCaptured e -> recordReservationOutcome(id, e);
             case SagaMessage.ReservationReleased e -> recordReservationOutcome(id, e);

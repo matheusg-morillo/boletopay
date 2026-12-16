@@ -3,7 +3,6 @@ package com.boletopay.support;
 import com.boletopay.settlement.domain.CancelResult;
 import com.boletopay.settlement.adapter.out.http.HttpSettlementProvider;
 import com.boletopay.settlement.domain.QueryResult;
-import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.settlement.application.port.out.SettlementProvider;
 import com.boletopay.settlement.domain.SettlementUnavailableException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,9 +25,9 @@ public class FaultInjectingSettlementProvider implements SettlementProvider {
     }
 
     @Override
-    public SettleResult settle(String key, long amountCents) {
+    public void settle(String key, long amountCents) {
         failIfUnreachable();
-        return delegate.settle(key, amountCents);
+        delegate.settle(key, amountCents);
     }
 
     @Override
