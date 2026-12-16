@@ -26,16 +26,14 @@ public class MockSettlementController {
     }
 
     @PostMapping("/{key}")
-    public ResponseEntity<Map<String, String>> settle(@PathVariable String key, @RequestBody SettleRequest request)
+    public ResponseEntity<Void> settle(@PathVariable String key, @RequestBody SettleRequest request)
             throws InterruptedException {
         MockSettlementStore.SettleOutcome outcome = store.settle(key, request.amountCents());
         if (outcome.hang()) {
             // Simulates a slow external system; deliberately outside the (already committed) transaction.
             Thread.sleep(props.hang());
         }
-        return outcome.status() == null
-                ? ResponseEntity.status(503).build()
-                : ResponseEntity.ok(Map.of("status", outcome.status()));
+        return outcome.accepted() ? ResponseEntity.accepted().build() : ResponseEntity.status(503).build();
     }
 
     @GetMapping("/{key}")

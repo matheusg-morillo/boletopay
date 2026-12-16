@@ -1,5 +1,5 @@
 outbox: { poll-interval: 50ms, send-timeout: 1s, poller: { enabled: false } }   # PausableOutboxPoller schedules instead
 settlement: { timeout: 300ms, retry: { initial-backoff: 20ms } }
-mock-settlement: { hang: 800ms }
+mock-settlement: { hang: 800ms, resolve-after: 1s }
 reconciliation: { enabled: false }   # ITs call runOnce() themselves
 spring.kafka.producer.properties: { max.block.ms: 1000, request.timeout.ms: 500, delivery.timeout.ms: 1000 }
