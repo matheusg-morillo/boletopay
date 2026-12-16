@@ -11,11 +11,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-/** Resolves sagas in SETTLEMENT_UNKNOWN that are due a check by asking settlement what happened. Built in {@code PaymentConfig}. */
+/**
+ * Times out SETTLEMENT_SENT sagas whose answer never came, then resolves SETTLEMENT_UNKNOWN sagas that are due a
+ * check by asking settlement what happened. Built in {@code PaymentConfig}.
+ */
 public class ReconcileSettlementsService implements ReconcileSettlementsUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(ReconcileSettlementsService.class);
@@ -38,9 +42,11 @@ public class ReconcileSettlementsService implements ReconcileSettlementsUseCase 
         this.clock = clock;
     }
 
-    /** Claims due sagas and resolves each one. Returns the number of sagas handled. */
+    /** Times out overdue sends, then claims due sagas and resolves each one. Returns the number of sagas claimed. */
     @Override
     public int runOnce() {
+        timeOutUnanswered();
+        // Read after the timeouts, which make their sagas due at the orchestrator's now: this run claims them too.
         Instant now = clock.instant();
         List<Saga> claimed = sagas.claimDue(now, settings.lease(), settings.batch());
         for (Saga saga : claimed) {
@@ -54,6 +60,20 @@ public class ReconcileSettlementsService implements ReconcileSettlementsUseCase 
             }
         }
         return claimed.size();
+    }
+
+    /**
+     * Not claimed: two instances may both apply the timeout, and the second finds the saga past SETTLEMENT_SENT and
+     * is ignored by the transition table. A late answer racing the timeout is serialized by the row lock.
+     */
+    private void timeOutUnanswered() {
+        for (UUID id : sagas.findTimedOut(clock.instant(), settings.batch())) {
+            try {
+                orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
+            } catch (RuntimeException e) {
+                log.error("Timing out saga {} failed, the next run retries", id, e);
+            }
+        }
     }
 
     private void reconcile(Saga saga, Instant now) {

@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +55,11 @@ public class JpaSagaRepository implements SagaRepository {
             throw new IllegalStateException("saga " + s.id() + " not found");
         }
         entity.apply(s);
+    }
+
+    @Override
+    public List<UUID> findTimedOut(Instant now, int limit) {
+        return sagas.findIdsDue(SagaState.SETTLEMENT_SENT, now, Limit.of(limit));
     }
 
     @Override

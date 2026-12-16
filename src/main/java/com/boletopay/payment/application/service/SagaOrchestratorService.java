@@ -49,8 +49,8 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     private final Clock clock;
 
     /**
-     * @param staleAfter how long a sent {@code SettlePayment} waits for its answer before reconciliation asks
-     *                   settlement directly
+     * @param staleAfter how long a saga stays in {@code SETTLEMENT_SENT} waiting for the answer before
+     *                   reconciliation times it out to {@code SETTLEMENT_UNKNOWN}
      */
     public SagaOrchestratorService(SagaRepository sagas, IdempotencyRepository idempotency, EventPublisher outbox,
             Duration settlementWindow, Duration staleAfter, Clock clock) {
@@ -107,7 +107,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         int resendCount = saga.resendCount();
         Instant nextAttemptAt = saga.nextAttemptAt();
         if (t.effect() == Effect.SETTLE_PAYMENT) {
-            // First send or resend: the normal answer gets staleAfter to arrive before reconciliation asks.
+            // First send or resend: the answer gets staleAfter to arrive before reconciliation times it out.
             if (key == null) {
                 key = "stl-" + sagaId;
             }
@@ -116,8 +116,8 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
             resendCount++;
         }
-        if (trigger == Trigger.SETTLEMENT_OUTCOME_UNKNOWN) {
-            // Settlement gave up on the call, so no answer is coming: reconciliation asks on its next run.
+        if (to == SagaState.SETTLEMENT_UNKNOWN) {
+            // Settlement gave up on the call or never answered: reconciliation asks on its next run.
             nextAttemptAt = now;
             attempts = 0;
         }

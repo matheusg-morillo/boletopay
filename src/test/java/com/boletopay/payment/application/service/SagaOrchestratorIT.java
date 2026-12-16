@@ -20,7 +20,7 @@ class SagaOrchestratorIT extends IntegrationTest {
     @Autowired SagaOrchestratorService orchestrator;
 
     @Test
-    void sendingSettlementGivesTheAnswerStaleAfterToArrive() {
+    void sentSettlementWaitsStaleAfterThenTimesOutToUnknown() {
         UUID id = UUID.randomUUID();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         sagas.insert(new Saga(id, SagaState.VALIDATED, null, "BARCODE_VALIDATED", "0", 15_000, "ACC", null, 0, 0,
@@ -30,14 +30,20 @@ class SagaOrchestratorIT extends IntegrationTest {
         try {
             orchestrator.apply(id, Trigger.BALANCE_RESERVED);
             Saga s = sagas.findById(id).orElseThrow();
-            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
             assertThat(s.settlementKey()).isEqualTo("stl-" + id);
             assertThat(s.nextAttemptAt()).isEqualTo(now.plusSeconds(30));
 
             clock.advance(Duration.ofSeconds(40));
-            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+            orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
             s = sagas.findById(id).orElseThrow();
             assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_TIMED_OUT");
+            assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS));
+
+            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+            s = sagas.findById(id).orElseThrow();
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
             assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(30));
         } finally {
             poller.resume();
@@ -50,7 +56,7 @@ class SagaOrchestratorIT extends IntegrationTest {
         // confirmation could move the saga to DONE between the calls below.
         UUID id = UUID.randomUUID();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        sagas.insert(new Saga(id, SagaState.SETTLEMENT_UNKNOWN, null, "BALANCE_RESERVED", "0", 15_000, "ACC",
+        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "BALANCE_RESERVED", "0", 15_000, "ACC",
                 "stl-" + id, 0, 0, now.plusSeconds(30), now.plusSeconds(1800), now.minusSeconds(60),
                 now.minusSeconds(30)));
 

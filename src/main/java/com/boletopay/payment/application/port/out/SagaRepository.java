@@ -20,6 +20,9 @@ public interface SagaRepository {
 
     void update(Saga s);
 
+    /** SETTLEMENT_SENT sagas whose answer is overdue (next_attempt_at has passed), oldest first. Not locked. */
+    List<UUID> findTimedOut(Instant now, int limit);
+
     /** Claims SETTLEMENT_UNKNOWN sagas whose next attempt is due by leasing them; one statement, so it is its own transaction. */
     List<Saga> claimDue(Instant now, Duration lease, int limit);
 

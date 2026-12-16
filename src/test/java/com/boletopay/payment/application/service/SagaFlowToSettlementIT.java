@@ -61,10 +61,10 @@ class SagaFlowToSettlementIT extends IntegrationTest {
         UUID id = post(acc);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(toStates(id)).contains(SagaState.SETTLEMENT_UNKNOWN));
+                () -> assertThat(toStates(id)).contains(SagaState.SETTLEMENT_SENT));
 
         assertThat(toStates(id)).containsSubsequence(SagaState.VALIDATED, SagaState.RESERVED_BALANCE,
-                SagaState.SETTLEMENT_UNKNOWN);
+                SagaState.SETTLEMENT_SENT);
         Saga saga = sagas.findById(id).orElseThrow();
         assertThat(saga.settlementKey()).isEqualTo("stl-" + id);
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id))

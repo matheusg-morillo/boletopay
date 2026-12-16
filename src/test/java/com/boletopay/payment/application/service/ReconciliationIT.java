@@ -11,6 +11,7 @@ import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
+import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.payment.domain.saga.Trigger;
 import com.boletopay.settlement.domain.SettleResult;
 import com.boletopay.support.DemoBoletos;
@@ -187,13 +188,14 @@ class ReconciliationIT extends IntegrationTest {
         poller.pause();
         try {
             orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+            orchestrator.apply(id, Trigger.SETTLEMENT_TIMED_OUT);
             orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
 
             assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM outbox
                     WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
                     Integer.class, id)).isEqualTo(1);
-            assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
         } finally {
             poller.resume();
         }
@@ -251,20 +253,22 @@ class ReconciliationIT extends IntegrationTest {
         UUID id = UUID.randomUUID();
         Instant now = clock.instant();
         // As BALANCE_RESERVED leaves it, but the SettlePayment was lost: no answer will ever arrive.
-        sagas.insert(new Saga(id, SagaState.SETTLEMENT_UNKNOWN, null, "BALANCE_RESERVED",
+        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "BALANCE_RESERVED",
                 parser.parse(DemoBoletos.HAPPY_150_00).barcode(), AMOUNT_HAPPY, acc, key(id), 0, 0,
                 now.plus(Duration.ofSeconds(30)), now.plus(Duration.ofMinutes(30)), now, now));
         reservations.insertHeld(id, acc, AMOUNT_HAPPY, now);
 
         drainDue();
         assertThat(faults.queryCallsByKey).doesNotContainKey(key(id));
-        assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+        assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
 
         clock.advance(Duration.ofSeconds(31));
         runUntilQueried(id);
 
         awaitState(id, SagaState.DONE);
         assertThat(saga(id).resendCount()).isEqualTo(1);
+        assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).containsSubsequence(
+                "SETTLEMENT_TIMED_OUT", "SETTLEMENT_NOT_SEEN", "SETTLEMENT_CONFIRMED");
     }
 
     @Test

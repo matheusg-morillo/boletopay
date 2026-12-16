@@ -112,9 +112,9 @@ curl -s -X POST http://localhost:8080/api/v1/payments \
 curl -s "http://localhost:8080/api/v1/payments/status?workflowId=d13dd786-a0d0-40cf-a3d8-f56595392c57"
 ```
 
-The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED` or `null`), `attempts` (reconciliation attempts of a parked saga), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is visible in `history` even though the saga passes through it in the same transaction as `SETTLEMENT_UNKNOWN`.
+The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED` or `null`), `attempts` (reconciliation attempts of a parked saga), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is visible in `history` even though the saga passes through it in the same transaction as `SETTLEMENT_SENT`.
 
-Poll the status of the `.77` payment every second to watch it go `SETTLEMENT_UNKNOWN`, then `DONE`. While it waits, `step` changes from `BALANCE_RESERVED` to `SETTLEMENT_OUTCOME_UNKNOWN` when settlement gives up on the call.
+Poll the status of the `.77` payment every second to watch it go `SETTLEMENT_SENT`, then `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`) when settlement gives up on the call, then `DONE`.
 
 
 ## 4. Architecture
@@ -428,15 +428,19 @@ orchestrator stays a pure state machine over Postgres.
 | `RECEIVED` | Request accepted, saga created | no |
 | `VALIDATED` | Barcode valid | no |
 | `RESERVED_BALANCE` | Funds held | no |
-| `SETTLEMENT_UNKNOWN` | Settlement key saved, `SettlePayment` committed to the outbox. **Outcome genuinely unknown** | no |
+| `SETTLEMENT_SENT` | Settlement key saved, `SettlePayment` committed to the outbox. Waiting for settlement's answer | no |
+| `SETTLEMENT_UNKNOWN` | Settlement said it does not know, or never answered in time. **Outcome genuinely unknown**, reconciliation asks | no |
 | `DONE` | Settled. `CaptureReservation` committed to the outbox | **yes** |
 | `REJECTED` | Failed. If funds were held, `ReleaseReservation` committed to the outbox | **yes** |
 
 `SETTLEMENT_UNKNOWN` is the state this design exists to make possible. It is
-not an error state. It is an honest one. From the moment `SettlePayment` is
-committed, the orchestrator does not know whether money moved, so there is
-no separate "sent" state. A saga in `SETTLEMENT_UNKNOWN` is *parked* when it
-waits on reconciliation instead of on the normal settlement answer.
+not an error state. It is an honest one. A saga in `SETTLEMENT_SENT` still
+expects the normal answer. Once settlement reports that it gave up on the call
+(`SettlementOutcomeUnknown`), or no answer arrives within
+`reconciliation.stale-after` (`SETTLEMENT_TIMED_OUT`), the saga is *parked* in
+`SETTLEMENT_UNKNOWN` and only reconciliation moves it on. Every entry into
+`SETTLEMENT_UNKNOWN` is a transition in the history, so the status endpoint
+shows why a saga parked.
 
 `DONE` and `REJECTED` are written together with the capture or release
 command, in one transaction. Delivery of that command is guaranteed by the
@@ -451,20 +455,23 @@ endpoint reports the reservation state alongside the saga state.
 RECEIVED ──BarcodeValidated──► VALIDATED
          └─BarcodeInvalid────► REJECTED            (reason: INVALID_BARCODE)
 
-VALIDATED ──BalanceReserved──► RESERVED_BALANCE ──► SETTLEMENT_UNKNOWN
+VALIDATED ──BalanceReserved──► RESERVED_BALANCE ──► SETTLEMENT_SENT
           │                    (both in ONE transaction, with key + SettlePayment)
           └─InsufficientFunds► REJECTED            (reason: INSUFFICIENT_FUNDS)
 
-SETTLEMENT_UNKNOWN ──SettlementConfirmed──────► DONE
-                   ├─SettlementRejected───────► REJECTED   + release
-                   ├─SettlementOutcomeUnknown─► SETTLEMENT_UNKNOWN  (parked, due now)
-                   └─(no answer by next_attempt_at: reconciliation, see below)
+SETTLEMENT_SENT ──SettlementConfirmed──────► DONE
+                ├─SettlementRejected───────► REJECTED   + release
+                ├─SettlementOutcomeUnknown─► SETTLEMENT_UNKNOWN  (parked, due now)
+                └─no answer by next_attempt_at (reconciliation: SETTLEMENT_TIMED_OUT)
+                                           ► SETTLEMENT_UNKNOWN  (parked, due now)
+
+SETTLEMENT_UNKNOWN also accepts a late SettlementConfirmed / SettlementRejected.
 
 Reconciliation, before the give-up deadline:
 
 SETTLEMENT_UNKNOWN ──query: SETTLED─────────► DONE
                    ├─query: REJECTED────────► REJECTED + release
-                   ├─query: NEVER_SEEN──────► SETTLEMENT_UNKNOWN  (resend SettlePayment, same K)
+                   ├─query: NEVER_SEEN──────► SETTLEMENT_SENT  (resend SettlePayment, same K)
                    └─IN_FLIGHT / unreachable► stays parked
 
 Reconciliation, after the give-up deadline:
@@ -487,10 +494,10 @@ makes at-least-once Kafka delivery safe.
 **The critical asymmetry:** a *rejection* is a business answer and
 compensates. A *timeout* is the absence of an answer and must not.
 
-**`RESERVED_BALANCE` to `SETTLEMENT_UNKNOWN` in one transaction.** When
+**`RESERVED_BALANCE` to `SETTLEMENT_SENT` in one transaction.** When
 `BalanceReserved` arrives, the orchestrator, in a single transaction:
 
-1. moves `VALIDATED` to `RESERVED_BALANCE` to `SETTLEMENT_UNKNOWN`, recording both
+1. moves `VALIDATED` to `RESERVED_BALANCE` to `SETTLEMENT_SENT`, recording both
    steps in the transition history,
 2. mints and saves the settlement key,
 3. inserts the `SettlePayment` outbox row.
@@ -501,22 +508,23 @@ forward. `RESERVED_BALANCE` remains visible in the history and in the status
 endpoint's step trail.
 
 Because the key and the command commit together, a saga in
-`SETTLEMENT_UNKNOWN` always has a key we can ask settlement about, whether or
+`SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN` always has a key we can ask settlement about, whether or
 not the command has been published or executed yet.
 
-**When reconciliation asks.** `next_attempt_at` is the only schedule, and
-reconciliation claims every `SETTLEMENT_UNKNOWN` saga whose `next_attempt_at`
-has passed:
+**When reconciliation acts.** `next_attempt_at` is the only schedule. For a
+`SETTLEMENT_SENT` saga it is the answer's deadline: once it passes,
+reconciliation applies `SETTLEMENT_TIMED_OUT`. For a `SETTLEMENT_UNKNOWN` saga
+it is when reconciliation asks settlement next:
 
 | The saga just got | `next_attempt_at` | Why |
 |---|---|---|
 | `SettlePayment` committed (first send or resend) | now + `reconciliation.stale-after` (30s) | The normal answer gets time to arrive |
-| `SettlementOutcomeUnknown` | now | Settlement gave up on the call, no answer is coming |
+| `SettlementOutcomeUnknown` or `SETTLEMENT_TIMED_OUT` | now | No answer is coming, ask settlement |
 | An inconclusive query (`IN_FLIGHT`, unreachable) | now + backoff | No hot loop against a struggling settlement service |
 
-A saga whose answer was lost (participant crashed, message stuck) becomes
-due when its 30s run out and is resolved through the same query as one that
-settlement reported as unknown.
+A saga whose answer was lost (participant crashed between the call and its
+outbox write, message stuck in the DLQ) times out after its 30s and is
+resolved through the same query as one that settlement reported as unknown.
 
 ### Settlement key ownership
 
@@ -560,7 +568,7 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Circuit open duration | 10s | Long enough to observe, short enough to recover |
 | Reconciliation interval | 5s | Park to self-heal visible in well under a minute |
 | Settlement window (give-up deadline) | 30 min | Long enough for any transient outage. Exercised in tests with an injected `Clock`. |
-| Wait for a settlement answer before reconciling (`stale-after`) | 30s | Well past the retry budget, so reconciliation does not race a live call |
+| Wait for a settlement answer before timing out to `SETTLEMENT_UNKNOWN` (`stale-after`) | 30s | Well past the retry budget, so reconciliation does not race a live call |
 
 All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `reconciliation.interval`, `reconciliation.stale-after` and `saga.settlement-window`. The backoff multiplier (2) and jitter (20%) are fixed in code. The `.77` sequence parks after about 7.5s and is resolved by the next reconciliation run.
 
@@ -569,6 +577,11 @@ All of them are externalised to configuration: `outbox.poll-interval`, `settleme
 
 A `@Scheduled` job that resolves `SETTLEMENT_UNKNOWN` sagas whose `next_attempt_at` is due. One round:
 
+0. **Time out.** Apply `SETTLEMENT_TIMED_OUT` to `SETTLEMENT_SENT` sagas whose
+   `next_attempt_at` has passed. This is not claimed: the orchestrator locks the
+   row, so a second instance or a late answer finds the saga already moved and
+   the transition table ignores it. The timed-out sagas are due at once, so
+   the claim below picks them up in the same round.
 1. **Claim.** In a short transaction, select due sagas with
    `FOR UPDATE SKIP LOCKED` (so multiple instances cannot claim the same
    saga) and push their `next_attempt_at` forward as a lease. Commit. No
@@ -595,7 +608,7 @@ our key K:
 
 `NEVER_SEEN` means our request was lost on the way. The payer still wants
 the boleto paid and the funds are still held, so the right move is forward
-recovery, not compensation. The saga stays in `SETTLEMENT_UNKNOWN`, the
+recovery, not compensation. The saga goes back to `SETTLEMENT_SENT`, the
 orchestrator commits a new `SettlePayment(K)` outbox row with the **same
 key K**, and the resend gets a fresh `stale-after` to be answered. If the original request surfaces later, settlement sees K
 twice and executes it once.
@@ -713,7 +726,7 @@ sequenceDiagram
     B->>DB: tx: reservation R HELD (unique per saga) + outbox(BalanceReserved)
     D->>K: publish BalanceReserved
     K->>O: BalanceReserved
-    O->>DB: tx: VALIDATED → RESERVED_BALANCE → SETTLEMENT_UNKNOWN<br/>+ settlement key K + outbox(SettlePayment)
+    O->>DB: tx: VALIDATED → RESERVED_BALANCE → SETTLEMENT_SENT<br/>+ settlement key K + outbox(SettlePayment)
     Note over O,DB: K is saved before any settle call can exist,<br/>so we can always ask settlement about K later.
 
     D->>K: publish SettlePayment(K)
@@ -723,7 +736,7 @@ sequenceDiagram
     SP->>DB: tx: outbox(SettlementConfirmed)
     D->>K: publish SettlementConfirmed
     K->>O: SettlementConfirmed
-    O->>DB: tx: SETTLEMENT_UNKNOWN → DONE + outbox(CaptureReservation)
+    O->>DB: tx: SETTLEMENT_SENT → DONE + outbox(CaptureReservation)
 
     D->>K: publish CaptureReservation
     K->>B: CaptureReservation
@@ -749,7 +762,7 @@ sequenceDiagram
     participant S as Settlement (mock)
     participant B as Balance Participant
 
-    Note over O,DB: State = SETTLEMENT_UNKNOWN, key K saved,<br/>SettlePayment(K) published
+    Note over O,DB: State = SETTLEMENT_SENT, key K saved,<br/>SettlePayment(K) published
     K->>SP: SettlePayment(K)
     SP->>S: settle(K, amount)
     S-->>SP: REJECTED (business answer)
@@ -757,7 +770,7 @@ sequenceDiagram
     SP->>DB: tx: outbox(SettlementRejected)
     D->>K: publish SettlementRejected
     K->>O: SettlementRejected
-    O->>DB: tx: SETTLEMENT_UNKNOWN → REJECTED (SETTLEMENT_REJECTED)<br/>+ outbox(ReleaseReservation)
+    O->>DB: tx: SETTLEMENT_SENT → REJECTED (SETTLEMENT_REJECTED)<br/>+ outbox(ReleaseReservation)
     D->>K: publish ReleaseReservation
     K->>B: ReleaseReservation
     B->>DB: tx: R HELD → RELEASED (idempotent) + outbox(ReservationReleased)
@@ -780,7 +793,7 @@ sequenceDiagram
     participant S as Settlement (mock)
     participant R as Reconciliation Job
 
-    Note over O,DB: State = SETTLEMENT_UNKNOWN, key K saved,<br/>SettlePayment(K) published
+    Note over O,DB: State = SETTLEMENT_SENT, key K saved,<br/>SettlePayment(K) published
     K->>SP: SettlePayment(K)
     SP->>S: settle(K) attempt 1
     S--xSP: timeout (2s)
@@ -795,7 +808,7 @@ sequenceDiagram
         SP->>DB: tx: outbox(SettlementOutcomeUnknown)
         D->>K: publish SettlementOutcomeUnknown
         K->>O: SettlementOutcomeUnknown
-        O->>DB: tx: stays SETTLEMENT_UNKNOWN, parked<br/>next_attempt_at = now, reservation stays HELD
+        O->>DB: tx: SETTLEMENT_SENT → SETTLEMENT_UNKNOWN, parked<br/>next_attempt_at = now, reservation stays HELD
     end
 
     Note over S: Internally, settlement of K completed
@@ -838,7 +851,7 @@ sequenceDiagram
     S-->>R: NEVER_SEEN
     Note over R,S: Our request was lost on the way.<br/>Retry the payment, do not refund.
     R->>O: apply(SettlementNotSeen)
-    O->>DB: tx: stays SETTLEMENT_UNKNOWN<br/>+ outbox(SettlePayment(K)), resend count + 1
+    O->>DB: tx: SETTLEMENT_UNKNOWN → SETTLEMENT_SENT<br/>+ outbox(SettlePayment(K)), resend count + 1
     Note over O,DB: Same key K. If the lost request surfaces later,<br/>settlement dedupes it.
 
     D->>K: publish SettlePayment(K)
@@ -848,7 +861,7 @@ sequenceDiagram
     SP->>DB: tx: outbox(SettlementConfirmed)
     D->>K: publish SettlementConfirmed
     K->>O: SettlementConfirmed
-    O->>DB: tx: SETTLEMENT_UNKNOWN → DONE + outbox(CaptureReservation)
+    O->>DB: tx: SETTLEMENT_SENT → DONE + outbox(CaptureReservation)
 ```
 
 
