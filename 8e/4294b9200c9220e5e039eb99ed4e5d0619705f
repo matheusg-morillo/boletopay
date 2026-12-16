@@ -1,0 +1,19 @@
+.gitignore
+  s_0eadbd316ac26e::t_2472592b626af7 8-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8e4294b9200c9220e5e039eb99ed4e5d0619705f",
+  "prompts": {},
+  "sessions": {
+    "s_0eadbd316ac26e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1832239-4563-441e-b9ad-219d91b4f427",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
