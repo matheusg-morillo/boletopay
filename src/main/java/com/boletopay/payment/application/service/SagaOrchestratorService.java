@@ -45,14 +45,20 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     private final IdempotencyRepository idempotency;
     private final EventPublisher outbox;
     private final Duration settlementWindow;
+    private final Duration staleAfter;
     private final Clock clock;
 
+    /**
+     * @param staleAfter how long a sent {@code SettlePayment} waits for its answer before reconciliation asks
+     *                   settlement directly
+     */
     public SagaOrchestratorService(SagaRepository sagas, IdempotencyRepository idempotency, EventPublisher outbox,
-            Duration settlementWindow, Clock clock) {
+            Duration settlementWindow, Duration staleAfter, Clock clock) {
         this.sagas = sagas;
         this.idempotency = idempotency;
         this.outbox = outbox;
         this.settlementWindow = settlementWindow;
+        this.staleAfter = staleAfter;
         this.clock = clock;
     }
 
@@ -100,13 +106,18 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         int attempts = saga.attempts();
         int resendCount = saga.resendCount();
         Instant nextAttemptAt = saga.nextAttemptAt();
-        if (to == SagaState.SETTLEMENT_SENT && key == null) {
-            key = "stl-" + sagaId;
+        if (t.effect() == Effect.SETTLE_PAYMENT) {
+            // First send or resend: the normal answer gets staleAfter to arrive before reconciliation asks.
+            if (key == null) {
+                key = "stl-" + sagaId;
+            }
+            nextAttemptAt = now.plus(staleAfter);
         }
         if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
             resendCount++;
         }
-        if (to == SagaState.SETTLEMENT_UNKNOWN) {
+        if (trigger == Trigger.SETTLEMENT_OUTCOME_UNKNOWN) {
+            // Settlement gave up on the call, so no answer is coming: reconciliation asks on its next run.
             nextAttemptAt = now;
             attempts = 0;
         }
@@ -172,7 +183,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
         }
         Saga s = locked.get();
         // Row is locked FOR UPDATE, so a concurrent terminal transition cannot slip in after this check.
-        if (s.state() != SagaState.SETTLEMENT_UNKNOWN && s.state() != SagaState.SETTLEMENT_SENT) {
+        if (s.state() != SagaState.SETTLEMENT_UNKNOWN) {
             return;
         }
         Instant now = now();

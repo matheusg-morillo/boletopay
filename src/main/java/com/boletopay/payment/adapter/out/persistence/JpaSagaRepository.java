@@ -57,8 +57,8 @@ public class JpaSagaRepository implements SagaRepository {
     }
 
     @Override
-    public List<Saga> claimDue(Instant now, Duration staleAfter, Duration lease, int limit) {
-        return sagas.claimDue(now, now.minus(staleAfter), now.plus(lease), limit).stream()
+    public List<Saga> claimDue(Instant now, Duration lease, int limit) {
+        return sagas.claimDue(now, now.plus(lease), limit).stream()
                 .map(SagaEntity::toDomain)
                 .toList();
     }

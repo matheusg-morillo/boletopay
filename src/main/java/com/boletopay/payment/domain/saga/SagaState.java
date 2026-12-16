@@ -4,7 +4,6 @@ public enum SagaState {
     RECEIVED,
     VALIDATED,
     RESERVED_BALANCE,
-    SETTLEMENT_SENT,
     DONE,
     REJECTED,
     SETTLEMENT_UNKNOWN;

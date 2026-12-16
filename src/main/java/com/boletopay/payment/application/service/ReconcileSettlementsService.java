@@ -15,13 +15,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-/** Resolves parked and stale sagas by asking settlement what happened. Built in {@code PaymentConfig}. */
+/** Resolves sagas in SETTLEMENT_UNKNOWN that are due a check by asking settlement what happened. Built in {@code PaymentConfig}. */
 public class ReconcileSettlementsService implements ReconcileSettlementsUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(ReconcileSettlementsService.class);
 
-    /** How a run picks its sagas: stale SETTLEMENT_SENT age, claim lease and batch size. */
-    public record Settings(Duration staleAfter, Duration lease, int batch) {}
+    /** How a run claims its sagas: lease length and batch size. */
+    public record Settings(Duration lease, int batch) {}
 
     private final SagaRepository sagas;
     private final SagaOrchestratorService orchestrator;
@@ -42,7 +42,7 @@ public class ReconcileSettlementsService implements ReconcileSettlementsUseCase 
     @Override
     public int runOnce() {
         Instant now = clock.instant();
-        List<Saga> claimed = sagas.claimDue(now, settings.staleAfter(), settings.lease(), settings.batch());
+        List<Saga> claimed = sagas.claimDue(now, settings.lease(), settings.batch());
         for (Saga saga : claimed) {
             MDC.put("sagaId", saga.id().toString());
             try {

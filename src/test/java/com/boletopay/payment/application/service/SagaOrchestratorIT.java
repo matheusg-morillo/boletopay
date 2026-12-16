@@ -7,6 +7,7 @@ import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.Trigger;
 import com.boletopay.support.IntegrationTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -19,13 +20,39 @@ class SagaOrchestratorIT extends IntegrationTest {
     @Autowired SagaOrchestratorService orchestrator;
 
     @Test
-    void inconclusiveBacksOffExponentiallyAfterEnteringUnknown() {
+    void sendingSettlementGivesTheAnswerStaleAfterToArrive() {
+        UUID id = UUID.randomUUID();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        sagas.insert(new Saga(id, SagaState.VALIDATED, null, "BARCODE_VALIDATED", "0", 15_000, "ACC", null, 0, 0,
+                null, now.plusSeconds(1800), now.minusSeconds(60), now.minusSeconds(30)));
+        // Keeps SettlePayment in the outbox, so no settlement answer moves the saga between the calls below.
+        poller.pause();
+        try {
+            orchestrator.apply(id, Trigger.BALANCE_RESERVED);
+            Saga s = sagas.findById(id).orElseThrow();
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.settlementKey()).isEqualTo("stl-" + id);
+            assertThat(s.nextAttemptAt()).isEqualTo(now.plusSeconds(30));
+
+            clock.advance(Duration.ofSeconds(40));
+            orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
+            s = sagas.findById(id).orElseThrow();
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.nextAttemptAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(30));
+        } finally {
+            poller.resume();
+        }
+    }
+
+    @Test
+    void inconclusiveBacksOffExponentiallyAfterOutcomeUnknown() {
         // Inserted directly, not started over HTTP: a real payment keeps settling in the background, and its
         // confirmation could move the saga to DONE between the calls below.
         UUID id = UUID.randomUUID();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "SETTLE", "0", 15_000, "ACC", "stl-" + id, 0, 0,
-                null, now.plusSeconds(1800), now.minusSeconds(60), now.minusSeconds(30)));
+        sagas.insert(new Saga(id, SagaState.SETTLEMENT_UNKNOWN, null, "BALANCE_RESERVED", "0", 15_000, "ACC",
+                "stl-" + id, 0, 0, now.plusSeconds(30), now.plusSeconds(1800), now.minusSeconds(60),
+                now.minusSeconds(30)));
 
         orchestrator.apply(id, Trigger.SETTLEMENT_OUTCOME_UNKNOWN);
         Saga s = sagas.findById(id).orElseThrow();

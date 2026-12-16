@@ -50,7 +50,7 @@ say "4. pay PARK_150_77 (settlement hangs, parks, reconciliation resolves)"
 pay "$PARK_150_77" "$(newkey)"
 poll "$WF" DONE
 say "  PARK_150_77 reached DONE in ${ELAPSED}s"
-printf '%s' "$POLLED_BODY" | grep -o 'SETTLEMENT_UNKNOWN' | head -n1 || { say "SETTLEMENT_UNKNOWN not seen in history"; exit 1; }
+printf '%s' "$POLLED_BODY" | grep -o 'SETTLEMENT_OUTCOME_UNKNOWN' | head -n1 || { say "SETTLEMENT_OUTCOME_UNKNOWN not seen in history"; exit 1; }
 
 say "5. pay RESEND_150_88"
 pay "$RESEND_150_88" "$(newkey)"
@@ -58,7 +58,7 @@ poll "$WF" DONE
 COUNT=$(printf '%s' "$POLLED_BODY" | field resendCount)
 say "  resendCount=${COUNT:-0} attempts=$(printf '%s' "$POLLED_BODY" | field attempts)"
 [ "${COUNT:-0}" -ge 1 ] || { say "expected resendCount >= 1, got ${COUNT:-0}"; exit 1; }
-printf '%s' "$POLLED_BODY" | grep -q 'SETTLEMENT_UNKNOWN' || { say "SETTLEMENT_UNKNOWN not seen in history"; exit 1; }
+printf '%s' "$POLLED_BODY" | grep -q 'SETTLEMENT_OUTCOME_UNKNOWN' || { say "SETTLEMENT_OUTCOME_UNKNOWN not seen in history"; exit 1; }
 
 say "6. replay step 2 with same key"
 out=$(curl -sS -X POST "$BASE/api/v1/payments" -H 'Content-Type: application/json' \

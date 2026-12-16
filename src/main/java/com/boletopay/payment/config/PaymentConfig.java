@@ -22,14 +22,15 @@ public class PaymentConfig {
 
     @Bean
     SagaOrchestratorService sagaOrchestrator(SagaRepository sagas, IdempotencyRepository idempotency,
-            EventPublisher publisher, SagaProperties props, Clock clock) {
-        return new SagaOrchestratorService(sagas, idempotency, publisher, props.settlementWindow(), clock);
+            EventPublisher publisher, SagaProperties props, ReconciliationProperties reconciliation, Clock clock) {
+        return new SagaOrchestratorService(sagas, idempotency, publisher, props.settlementWindow(),
+                reconciliation.staleAfter(), clock);
     }
 
     @Bean
     ReconcileSettlementsService reconcileSettlements(SagaRepository sagas, SagaOrchestratorService orchestrator,
             SettlementStatusGateway settlement, ReconciliationProperties props, Clock clock) {
         return new ReconcileSettlementsService(sagas, orchestrator, settlement,
-                new ReconcileSettlementsService.Settings(props.staleAfter(), props.lease(), props.batch()), clock);
+                new ReconcileSettlementsService.Settings(props.lease(), props.batch()), clock);
     }
 }

@@ -65,6 +65,15 @@ class ReconciliationIT extends IntegrationTest {
                 () -> assertThat(saga(id).state()).isEqualTo(state));
     }
 
+    /** Settlement gave up on the call, so the saga is due for reconciliation now instead of after staleAfter. */
+    private void awaitParked(UUID id) {
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            Saga s = saga(id);
+            assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+            assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN");
+        });
+    }
+
     private void awaitReservation(UUID id, String status) {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
                 () -> assertThat(reservationStatus(id)).isEqualTo(status));
@@ -101,7 +110,7 @@ class ReconciliationIT extends IntegrationTest {
 
     private UUID parked77(String account) {
         UUID id = post(DemoBoletos.PARK_150_77, account);
-        awaitState(id, SagaState.SETTLEMENT_UNKNOWN);
+        awaitParked(id);
         // Parking hangs settle calls past the timeout, which can trip the breaker and mask the mock from later calls.
         resilience.circuitBreaker().reset();
         return id;
@@ -111,7 +120,7 @@ class ReconciliationIT extends IntegrationTest {
     private UUID parkedNeverSeen(String account) {
         faults.unreachable.set(true);
         UUID id = post(DemoBoletos.HAPPY_150_00, account);
-        awaitState(id, SagaState.SETTLEMENT_UNKNOWN);
+        awaitParked(id);
         return id;
     }
 
@@ -158,7 +167,7 @@ class ReconciliationIT extends IntegrationTest {
     @Test
     void amount88NeverSeenResendsSameKeyAndReachesDone() {
         UUID id = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-        awaitState(id, SagaState.SETTLEMENT_UNKNOWN);
+        awaitParked(id);
         resilience.circuitBreaker().reset();
         String keyBefore = saga(id).settlementKey();
 
@@ -184,7 +193,7 @@ class ReconciliationIT extends IntegrationTest {
                     SELECT count(*) FROM outbox
                     WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
                     Integer.class, id)).isEqualTo(1);
-            assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+            assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
         } finally {
             poller.resume();
         }
@@ -237,18 +246,19 @@ class ReconciliationIT extends IntegrationTest {
     }
 
     @Test
-    void staleSettlementSentIsSwept() {
+    void unansweredSettlementIsReconciledAfterStaleAfter() {
         String acc = newAccount(100_000);
         UUID id = UUID.randomUUID();
         Instant now = clock.instant();
-        sagas.insert(new Saga(id, SagaState.SETTLEMENT_SENT, null, "BALANCE_RESERVED",
-                parser.parse(DemoBoletos.HAPPY_150_00).barcode(), AMOUNT_HAPPY, acc, key(id), 0, 0, null,
-                now.plus(Duration.ofMinutes(30)), now, now));
+        // As BALANCE_RESERVED leaves it, but the SettlePayment was lost: no answer will ever arrive.
+        sagas.insert(new Saga(id, SagaState.SETTLEMENT_UNKNOWN, null, "BALANCE_RESERVED",
+                parser.parse(DemoBoletos.HAPPY_150_00).barcode(), AMOUNT_HAPPY, acc, key(id), 0, 0,
+                now.plus(Duration.ofSeconds(30)), now.plus(Duration.ofMinutes(30)), now, now));
         reservations.insertHeld(id, acc, AMOUNT_HAPPY, now);
 
         drainDue();
         assertThat(faults.queryCallsByKey).doesNotContainKey(key(id));
-        assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+        assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
 
         clock.advance(Duration.ofSeconds(31));
         runUntilQueried(id);
@@ -318,7 +328,7 @@ class ReconciliationIT extends IntegrationTest {
         assertThat(Instant.parse(s.get("deadline").asText())).isEqualTo(saga(parked).deadlineAt());
 
         UUID resent = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-        awaitState(resent, SagaState.SETTLEMENT_UNKNOWN);
+        awaitParked(resent);
         resilience.circuitBreaker().reset();
         runUntilQueried(resent);
         awaitState(resent, SagaState.DONE);

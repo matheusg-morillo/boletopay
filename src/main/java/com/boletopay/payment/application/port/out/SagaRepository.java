@@ -20,8 +20,8 @@ public interface SagaRepository {
 
     void update(Saga s);
 
-    /** Claims due parked or stale sagas by leasing them; one statement, so it is its own transaction. */
-    List<Saga> claimDue(Instant now, Duration staleAfter, Duration lease, int limit);
+    /** Claims SETTLEMENT_UNKNOWN sagas whose next attempt is due by leasing them; one statement, so it is its own transaction. */
+    List<Saga> claimDue(Instant now, Duration lease, int limit);
 
     void recordTransition(UUID sagaId, SagaState from, SagaState to, String trigger, Instant at);
 

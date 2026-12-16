@@ -84,8 +84,10 @@ class SagaEndToEndIT extends IntegrationTest {
         String acc = newAccount(100_000);
         UUID id = post(DemoBoletos.PARK_150_77, acc);
 
-        awaitState(id, SagaState.SETTLEMENT_UNKNOWN);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(
+                () -> assertThat(sagas.findById(id).orElseThrow().lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN"));
 
+        assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
         assertThat(reservationStatus(id)).isEqualTo("HELD");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
@@ -98,7 +100,7 @@ class SagaEndToEndIT extends IntegrationTest {
 
         awaitState(id, SagaState.DONE);
 
-        assertThat(toStates(id)).doesNotContain(SagaState.SETTLEMENT_UNKNOWN);
+        assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).doesNotContain("SETTLEMENT_OUTCOME_UNKNOWN");
     }
 
     @Test

@@ -8,7 +8,6 @@ import static com.boletopay.payment.domain.saga.SagaState.DONE;
 import static com.boletopay.payment.domain.saga.SagaState.REJECTED;
 import static com.boletopay.payment.domain.saga.SagaState.RESERVED_BALANCE;
 import static com.boletopay.payment.domain.saga.SagaState.RECEIVED;
-import static com.boletopay.payment.domain.saga.SagaState.SETTLEMENT_SENT;
 import static com.boletopay.payment.domain.saga.SagaState.SETTLEMENT_UNKNOWN;
 import static com.boletopay.payment.domain.saga.SagaState.VALIDATED;
 
@@ -25,16 +24,14 @@ public final class TransitionTable {
         put(RECEIVED, Trigger.BARCODE_VALIDATED, List.of(VALIDATED), RESERVE_BALANCE, null);
         put(RECEIVED, Trigger.BARCODE_INVALID, List.of(REJECTED), null, "INVALID_BARCODE");
 
-        put(VALIDATED, Trigger.BALANCE_RESERVED, List.of(RESERVED_BALANCE, SETTLEMENT_SENT), SETTLE_PAYMENT, null);
+        put(VALIDATED, Trigger.BALANCE_RESERVED, List.of(RESERVED_BALANCE, SETTLEMENT_UNKNOWN), SETTLE_PAYMENT, null);
         put(VALIDATED, Trigger.INSUFFICIENT_FUNDS, List.of(REJECTED), null, "INSUFFICIENT_FUNDS");
 
-        for (SagaState from : List.of(SETTLEMENT_SENT, SETTLEMENT_UNKNOWN)) {
-            put(from, Trigger.SETTLEMENT_CONFIRMED, List.of(DONE), CAPTURE_RESERVATION, null);
-            put(from, Trigger.SETTLEMENT_REJECTED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_REJECTED");
-            put(from, Trigger.SETTLEMENT_NOT_SEEN, List.of(SETTLEMENT_SENT), SETTLE_PAYMENT, null);
-            put(from, Trigger.SETTLEMENT_CANCELLED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_ABANDONED");
-        }
-        put(SETTLEMENT_SENT, Trigger.SETTLEMENT_OUTCOME_UNKNOWN, List.of(SETTLEMENT_UNKNOWN), null, null);
+        put(SETTLEMENT_UNKNOWN, Trigger.SETTLEMENT_CONFIRMED, List.of(DONE), CAPTURE_RESERVATION, null);
+        put(SETTLEMENT_UNKNOWN, Trigger.SETTLEMENT_REJECTED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_REJECTED");
+        put(SETTLEMENT_UNKNOWN, Trigger.SETTLEMENT_NOT_SEEN, List.of(SETTLEMENT_UNKNOWN), SETTLE_PAYMENT, null);
+        put(SETTLEMENT_UNKNOWN, Trigger.SETTLEMENT_CANCELLED, List.of(REJECTED), RELEASE_RESERVATION, "SETTLEMENT_ABANDONED");
+        put(SETTLEMENT_UNKNOWN, Trigger.SETTLEMENT_OUTCOME_UNKNOWN, List.of(SETTLEMENT_UNKNOWN), null, null);
     }
 
     private TransitionTable() {

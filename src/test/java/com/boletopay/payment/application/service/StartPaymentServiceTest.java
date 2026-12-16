@@ -39,7 +39,7 @@ class StartPaymentServiceTest {
     private final FakeEvents events = new FakeEvents();
     private final StartPaymentService startPayment = new StartPaymentService(
             new BoletoParser(clock), accounts,
-            new SagaOrchestratorService(sagas, idempotency, events, Duration.ofMinutes(5), clock), sagas);
+            new SagaOrchestratorService(sagas, idempotency, events, Duration.ofMinutes(5), Duration.ofSeconds(30), clock), sagas);
 
     @Test
     void unknownAccountIsRejectedBeforeAnySagaExists() {
@@ -125,7 +125,7 @@ class StartPaymentServiceTest {
         }
 
         @Override
-        public List<Saga> claimDue(Instant now, Duration staleAfter, Duration lease, int limit) {
+        public List<Saga> claimDue(Instant now, Duration lease, int limit) {
             return List.of();
         }
 

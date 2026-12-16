@@ -56,15 +56,15 @@ class SagaFlowToSettlementIT extends IntegrationTest {
     }
 
     @Test
-    void validPaymentReachesSettlementSentWithKeyAndCommand() {
+    void validPaymentSendsSettlementWithKeyAndCommand() {
         String acc = newAccount(1_000_000);
         UUID id = post(acc);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(toStates(id)).contains(SagaState.SETTLEMENT_SENT));
+                () -> assertThat(toStates(id)).contains(SagaState.SETTLEMENT_UNKNOWN));
 
         assertThat(toStates(id)).containsSubsequence(SagaState.VALIDATED, SagaState.RESERVED_BALANCE,
-                SagaState.SETTLEMENT_SENT);
+                SagaState.SETTLEMENT_UNKNOWN);
         Saga saga = sagas.findById(id).orElseThrow();
         assertThat(saga.settlementKey()).isEqualTo("stl-" + id);
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id))

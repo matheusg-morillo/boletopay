@@ -7,7 +7,6 @@ import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.shared.messaging.SagaMessage.ReleaseReservation;
 import com.boletopay.shared.adapter.out.outbox.OutboxWriter;
 import com.boletopay.payment.application.port.out.SagaRepository;
-import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,7 +39,7 @@ class SchedulerIsolationIT extends IntegrationTest {
     void dispatcherKeepsPublishingWhileReconciliationIsBlocked() throws Exception {
         UUID parked = post(DemoBoletos.PARK_150_77, newAccount(100_000));
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(sagas.findById(parked).orElseThrow().state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN));
+                () -> assertThat(sagas.findById(parked).orElseThrow().lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN"));
         resilience.circuitBreaker().reset();
         String key = "stl-" + parked;
         CountDownLatch gate = new CountDownLatch(1);
