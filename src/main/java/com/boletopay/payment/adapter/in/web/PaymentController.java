@@ -1,5 +1,8 @@
 package com.boletopay.payment.adapter.in.web;
 
+import com.boletopay.payment.adapter.in.web.dto.PaymentAccepted;
+import com.boletopay.payment.adapter.in.web.dto.PaymentRequest;
+import com.boletopay.payment.adapter.in.web.dto.PaymentStatusResponse;
 import com.boletopay.payment.application.port.in.GetPaymentStatusUseCase;
 import com.boletopay.payment.application.port.in.StartPaymentCommand;
 import com.boletopay.payment.application.port.in.StartPaymentUseCase;
@@ -21,44 +24,43 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/payments")
 public class PaymentController {
 
-    private final StartPaymentUseCase startPayment;
-    private final GetPaymentStatusUseCase getPaymentStatus;
+  private final StartPaymentUseCase startPayment;
+  private final GetPaymentStatusUseCase getPaymentStatus;
 
-    public PaymentController(StartPaymentUseCase startPayment, GetPaymentStatusUseCase getPaymentStatus) {
-        this.startPayment = startPayment;
-        this.getPaymentStatus = getPaymentStatus;
-    }
+  public PaymentController(StartPaymentUseCase startPayment, GetPaymentStatusUseCase getPaymentStatus) {
+    this.startPayment = startPayment;
+    this.getPaymentStatus = getPaymentStatus;
+  }
 
-    @PostMapping
-    @Operation(summary = "Issue a payment",
-            description = "Starts a payment saga. Idempotent on the Idempotency-Key header: 202 when created, "
-                    + "200 with the original workflow on replay, 409 when the key is reused with a different body.")
-    public ResponseEntity<PaymentAccepted> pay(
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody PaymentRequest request) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.MISSING_IDEMPOTENCY_KEY);
-        }
-        var result = startPayment.start(new StartPaymentCommand(idempotencyKey, request.code(), request.payerAccountId()));
-        PaymentAccepted body = new PaymentAccepted(result.workflowId(), result.state());
-        return result.created() ? ResponseEntity.accepted().body(body) : ResponseEntity.ok(body);
+  @PostMapping
+  @Operation(summary = "Issue a payment", description = "Starts a payment saga. Idempotent on the Idempotency-Key header: 202 when created, "
+      + "200 with the original workflow on replay, 409 when the key is reused with a different body.")
+  public ResponseEntity<PaymentAccepted> pay(
+      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+      @Valid @RequestBody PaymentRequest request) {
+    if (idempotencyKey == null || idempotencyKey.isBlank()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.MISSING_IDEMPOTENCY_KEY);
     }
+    var result = startPayment.start(new StartPaymentCommand(idempotencyKey, request.code(), request.payerAccountId()));
+    PaymentAccepted body = new PaymentAccepted(result.workflowId(), result.state());
+    return result.created() ? ResponseEntity.accepted().body(body) : ResponseEntity.ok(body);
+  }
 
-    @GetMapping("/status")
-    @Operation(summary = "Payment workflow status", description = "Current state, reservation, deadline and transition history.")
-    public PaymentStatusResponse status(@RequestParam String workflowId) {
-        UUID id;
-        try {
-            id = UUID.fromString(workflowId);
-            if (!id.toString().equalsIgnoreCase(workflowId)) {
-                throw new IllegalArgumentException(workflowId);
-            }
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.INVALID_WORKFLOW_ID);
-        }
-        var status = getPaymentStatus.status(id);
-        Saga s = status.saga();
-        return new PaymentStatusResponse(s.id(), s.state().name(), s.lastTrigger(), s.reason(), status.reservation(),
-                s.attempts(), s.resendCount(), s.deadlineAt(), status.history());
+  @GetMapping("/status")
+  @Operation(summary = "Payment workflow status", description = "Current state, reservation, deadline and transition history.")
+  public PaymentStatusResponse status(@RequestParam String workflowId) {
+    UUID id;
+    try {
+      id = UUID.fromString(workflowId);
+      if (!id.toString().equalsIgnoreCase(workflowId)) {
+        throw new IllegalArgumentException(workflowId);
+      }
+    } catch (IllegalArgumentException e) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, ApiError.INVALID_WORKFLOW_ID);
     }
+    var status = getPaymentStatus.status(id);
+    Saga s = status.saga();
+    return new PaymentStatusResponse(s.id(), s.state().name(), s.lastTrigger(), s.reason(), status.reservation(),
+        s.attempts(), s.resendCount(), s.deadlineAt(), status.history());
+  }
 }
