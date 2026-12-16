@@ -164,7 +164,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
 
   @Override
   @Transactional
-  public void handle(SagaMessage event) {
+  public void handle(SagaMessage.Event event) {
     UUID id = event.sagaId();
     switch (event) {
       case SagaMessage.BarcodeValidated e -> apply(id, Trigger.BARCODE_VALIDATED);
@@ -184,7 +184,6 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
           case IN_FLIGHT, UNREACHABLE -> recordInconclusive(id);
         }
       }
-      case SagaMessage.Command c -> log.info("Ignoring command {} on events topic", c.getClass().getSimpleName());
     }
   }
 
