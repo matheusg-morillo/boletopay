@@ -46,15 +46,16 @@ say "3. pay REJECT_150_66"
 pay "$REJECT_150_66" "$(newkey)"
 poll "$WF" REJECTED
 
-say "4. pay PARK_150_77 (settlement hangs, parks, reconciliation resolves)"
+say "4. pay PARK_150_77 (accepted but the POST hangs, parks, the first query finds it SETTLED)"
 pay "$PARK_150_77" "$(newkey)"
 poll "$WF" DONE
 say "  PARK_150_77 reached DONE in ${ELAPSED}s"
 printf '%s' "$POLLED_BODY" | grep -o 'SETTLEMENT_OUTCOME_UNKNOWN' | head -n1 || { say "SETTLEMENT_OUTCOME_UNKNOWN not seen in history"; exit 1; }
 
-say "5. pay RESEND_150_88"
+say "5. pay RESEND_150_88 (POST refused, parks, query says NEVER_SEEN, resend)"
 pay "$RESEND_150_88" "$(newkey)"
 poll "$WF" DONE
+say "  RESEND_150_88 reached DONE in ${ELAPSED}s"
 COUNT=$(printf '%s' "$POLLED_BODY" | field resendCount)
 say "  resendCount=${COUNT:-0} attempts=$(printf '%s' "$POLLED_BODY" | field attempts)"
 [ "${COUNT:-0}" -ge 1 ] || { say "expected resendCount >= 1, got ${COUNT:-0}"; exit 1; }
