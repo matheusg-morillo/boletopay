@@ -292,9 +292,14 @@ class OutboxDispatcherIT extends IntegrationTest {
 
     // ---- helpers ----
 
+    /**
+     * Only the ReserveBalance rows this test appended: the balance listener answers each published one with a
+     * BalanceReserved of its own, which would otherwise count as unsent.
+     */
     private int unsent(List<UUID> sagas) {
-        return jdbc.queryForObject(
-                "select count(*) from outbox where saga_id = any(?) and status <> 'PUBLISHED'",
+        return jdbc.queryForObject("""
+                select count(*) from outbox
+                where saga_id = any(?) and message_type = 'ReserveBalance' and status <> 'PUBLISHED'""",
                 Integer.class,
                 (Object) sagas.toArray(UUID[]::new));
     }

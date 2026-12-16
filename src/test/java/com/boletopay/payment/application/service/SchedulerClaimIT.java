@@ -1,12 +1,14 @@
 package com.boletopay.payment.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.support.IntegrationTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -43,13 +45,18 @@ class SchedulerClaimIT extends IntegrationTest {
     @Test
     void noHttpCallsDuringRunOnce() {
         poller.pause();
-        insert(SagaState.SETTLEMENT_SENT);
-        insert(SagaState.SETTLEMENT_UNKNOWN);
+        UUID sent = insert(SagaState.SETTLEMENT_SENT);
+        UUID unknown = insert(SagaState.SETTLEMENT_UNKNOWN);
         faults.unreachable.set(true);
 
-        job.runOnce();
+        // Leftover sagas from other tests can fill a batch: run until both were followed up.
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            job.runOnce();
+            return queries(sent) > 0 && queries(unknown) > 0;
+        });
 
-        assertThat(faults.queryCallsByKey).isEmpty();
+        // The map is shared with earlier tests in this context, so only this test's keys are checked.
+        assertThat(faults.queryCallsByKey).doesNotContainKeys("stl-" + sent, "stl-" + unknown);
     }
 
     private int queries(UUID id) {

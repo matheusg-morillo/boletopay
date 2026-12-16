@@ -8,6 +8,7 @@ import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.saga.TransitionRecord;
 import com.boletopay.payment.domain.saga.Trigger;
+import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.shared.messaging.Topics;
 import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
@@ -57,21 +58,25 @@ class SagaFlowToSettlementIT extends IntegrationTest {
 
     @Test
     void validPaymentSendsSettlementWithKeyAndCommand() {
+        // Hold the SettlePayment in the outbox so the saga is observed before settlement answers.
+        poller.pause();
         String acc = newAccount(1_000_000);
         UUID id = post(acc);
 
+        dispatchUntilBalanceReserved(id);
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(toStates(id)).contains(SagaState.SETTLEMENT_SENT));
+                () -> assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.RESERVED_BALANCE));
 
-        assertThat(toStates(id)).containsSubsequence(SagaState.VALIDATED, SagaState.RESERVED_BALANCE,
-                SagaState.SETTLEMENT_SENT);
+        assertThat(toStates(id)).containsExactly(SagaState.RECEIVED, SagaState.VALIDATED, SagaState.RESERVED_BALANCE);
         Saga saga = sagas.findById(id).orElseThrow();
         assertThat(saga.settlementKey()).isEqualTo("stl-" + id);
+        assertThat(saga.nextAttemptAt()).isEqualTo(saga.updatedAt().plusSeconds(30));
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id))
-                .isIn("HELD", "CAPTURED"); // settlement now runs on, so capture may already have happened
+                .isEqualTo("HELD");
         assertThat(balanceOf(acc)).isEqualTo(1_000_000 - 15_000);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'SettlePayment'",
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM outbox
+                WHERE saga_id = ? AND message_type = 'SettlePayment' AND status = 'PENDING'""",
                 Integer.class, id)).isEqualTo(1);
     }
 
@@ -94,7 +99,7 @@ class SagaFlowToSettlementIT extends IntegrationTest {
                 () -> assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.REJECTED));
         int before = sagas.history(id).size();
 
-        orchestrator.apply(id, Trigger.SETTLEMENT_CONFIRMED);
+        orchestrator.handle(new SagaMessage.SettlementStatus(id, SagaMessage.SettlementStatus.Status.SETTLED));
 
         assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.REJECTED);
         assertThat(sagas.history(id)).hasSize(before);

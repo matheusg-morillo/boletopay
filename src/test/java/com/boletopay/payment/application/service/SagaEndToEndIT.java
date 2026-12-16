@@ -11,7 +11,6 @@ import com.boletopay.support.DemoBoletos;
 import com.boletopay.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,17 +39,8 @@ class SagaEndToEndIT extends IntegrationTest {
         return UUID.fromString(body.get("workflowId").asText());
     }
 
-    private void awaitState(UUID id, SagaState state) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(state));
-    }
-
     private String reservationStatus(UUID id) {
         return jdbc.queryForObject("SELECT status FROM reservation WHERE saga_id = ?", String.class, id);
-    }
-
-    private List<SagaState> toStates(UUID id) {
-        return sagas.history(id).stream().map(TransitionRecord::to).toList();
     }
 
     @Test
@@ -58,11 +48,16 @@ class SagaEndToEndIT extends IntegrationTest {
         String acc = newAccount(100_000);
         UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
-        awaitState(id, SagaState.DONE);
+        driveUntil(id, SagaState.DONE);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(reservationStatus(id)).isEqualTo("CAPTURED");
             assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
+        });
+        assertThat(sagas.history(id)).anySatisfy(t -> {
+            assertThat(t.from()).isEqualTo(SagaState.RESERVED_BALANCE);
+            assertThat(t.to()).isEqualTo(SagaState.SETTLEMENT_SENT);
+            assertThat(t.trigger()).isEqualTo("SETTLEMENT_ACCEPTED");
         });
     }
 
@@ -71,7 +66,7 @@ class SagaEndToEndIT extends IntegrationTest {
         String acc = newAccount(100_000);
         UUID id = post(DemoBoletos.REJECT_150_66, acc);
 
-        awaitState(id, SagaState.REJECTED);
+        driveUntil(id, SagaState.REJECTED);
         await().atMost(Duration.ofSeconds(30)).untilAsserted(
                 () -> assertThat(reservationStatus(id)).isEqualTo("RELEASED"));
 
@@ -80,15 +75,23 @@ class SagaEndToEndIT extends IntegrationTest {
     }
 
     @Test
-    void amount77ParksWithoutCompensating() {
+    void amount77ParksThenReconcilesToDoneWithoutReleasing() {
         String acc = newAccount(100_000);
         UUID id = post(DemoBoletos.PARK_150_77, acc);
 
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(
-                () -> assertThat(sagas.findById(id).orElseThrow().lastTrigger()).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN"));
-
-        assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(sagas.history(id))
+                .extracting(TransitionRecord::trigger).contains("SETTLEMENT_OUTCOME_UNKNOWN"));
         assertThat(reservationStatus(id)).isEqualTo("HELD");
+        // Each hung settle call counts as a failure, which can open the breaker and hide the mock from the queries.
+        resilience.circuitBreaker().reset();
+
+        driveUntil(id, SagaState.DONE);
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(
+                () -> assertThat(reservationStatus(id)).isEqualTo("CAPTURED"));
+        assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_077);
+        assertThat(sagas.history(id)).extracting(TransitionRecord::trigger)
+                .containsSubsequence("SETTLEMENT_OUTCOME_UNKNOWN", "SETTLEMENT_CONFIRMED");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
                 Integer.class, id)).isZero();
@@ -98,7 +101,7 @@ class SagaEndToEndIT extends IntegrationTest {
     void amount99RetriesAndReachesDone() {
         UUID id = post(DemoBoletos.RETRY_150_99, newAccount(100_000));
 
-        awaitState(id, SagaState.DONE);
+        driveUntil(id, SagaState.DONE);
 
         assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).doesNotContain("SETTLEMENT_OUTCOME_UNKNOWN");
     }
@@ -106,7 +109,7 @@ class SagaEndToEndIT extends IntegrationTest {
     @Test
     void logsNeverContainTheFullBarcode(CapturedOutput out) {
         UUID id = post(DemoBoletos.HAPPY_150_00, newAccount(100_000));
-        awaitState(id, SagaState.DONE);
+        driveUntil(id, SagaState.DONE);
 
         String parsedBarcode = parser.parse(DemoBoletos.HAPPY_150_00).barcode();
         assertThat(out.getAll())
