@@ -1,0 +1,53 @@
+src/main/java/com/boletopay/payment/application/service/ReconcileSettlementsService.java
+  s_d625840cbb9520::t_6c192bb535fc1c 14,19-22,45,48-49,65-76
+  s_d625840cbb9520::t_f6bba4788ecd24 77-78
+src/test/java/com/boletopay/payment/application/service/SagaFlowToSettlementIT.java
+  s_d625840cbb9520::t_87ebfadc99deb4 64,67
+src/main/java/com/boletopay/payment/adapter/out/persistence/JpaSagaRepository.java
+  s_d625840cbb9520::t_6c192bb535fc1c 61,63-64
+  s_d625840cbb9520::t_b6c1c5733c6514 13,62
+  s_d625840cbb9520::t_effc27db884dcf 60
+src/test/java/com/boletopay/payment/application/service/ReconciliationIT.java
+  s_d625840cbb9520::t_87ebfadc99deb4 14,191,198,256,263,270-271
+src/main/java/com/boletopay/payment/domain/saga/Trigger.java
+  s_d625840cbb9520::t_355c3114fd51f1 11
+src/main/java/com/boletopay/payment/application/service/SagaOrchestratorService.java
+  s_d625840cbb9520::t_6c192bb535fc1c 52-53,110,119-120
+src/main/java/com/boletopay/payment/domain/saga/TransitionTable.java
+  s_d625840cbb9520::t_6c192bb535fc1c 11,28,31-37,40
+src/main/resources/db/migration/V6__settlement_sent_waits_for_answer.sql
+  s_d625840cbb9520::t_6c192bb535fc1c 1-4
+src/test/java/com/boletopay/payment/application/service/StartPaymentServiceTest.java
+  s_d625840cbb9520::t_6c192bb535fc1c 128-131
+  s_d625840cbb9520::t_467148f3811722 127
+README.md
+  s_d625840cbb9520::t_f7e2b92e83c26c 571
+  s_d625840cbb9520::t_b220cfdfb1d96e 115,117,431-432,437-443,458,462-468,474,497,500,511,514-517,522,525-527,580-584,611,729,739,765,773,796,811,854,864
+src/main/java/com/boletopay/payment/adapter/out/persistence/SpringDataSagaRepository.java
+  s_d625840cbb9520::t_6c192bb535fc1c 27
+  s_d625840cbb9520::t_b6c1c5733c6514 3,9,22-26
+src/main/java/com/boletopay/payment/domain/saga/SagaState.java
+  s_d625840cbb9520::t_355c3114fd51f1 7
+src/main/java/com/boletopay/payment/application/port/out/SagaRepository.java
+  s_d625840cbb9520::t_6c192bb535fc1c 23-25
+src/test/java/com/boletopay/payment/application/service/SagaOrchestratorIT.java
+  s_d625840cbb9520::t_87ebfadc99deb4 23,33,38,41-46,59
+src/test/java/com/boletopay/payment/domain/saga/TransitionTableTest.java
+  s_d625840cbb9520::t_ae381cb96f9d6e 24,27-31,34-35,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2e5efaff72419806341286320fdefce0011d4d31",
+  "prompts": {},
+  "sessions": {
+    "s_d625840cbb9520": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d38d6fb5-d316-4c45-a00a-cd3ed6186a22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
