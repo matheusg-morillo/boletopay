@@ -5,3 +5,7 @@ target/
 npmcache/
 node_modules/
 .superpowers/
+.classpath
+.project
+.settings/
+bin/
