@@ -2,7 +2,7 @@
 
 ## 1. What this is
 
-A Java 21 / Spring Boot 3.3 backend that inquires Brazilian boletos and pays them through an orchestrated, event-driven saga over real Kafka, with Postgres as the single source of truth. It exposes three REST endpoints (inquiry, payment issuance, payment status), validates both boleto families (bank título and arrecadação) with their own check-digit rules, and writes every state change and the message it causes in one transaction (transactional outbox). Settlement, the beneficiário registry and the payer balance are mocked, and section 6 draws the line between what is computed and what is mocked.
+A Java 21 / Spring Boot 3.3 backend that inquires Brazilian boletos and pays them through an orchestrated, event-driven saga over real Kafka, with Postgres as the single source of truth. It exposes three REST endpoints (inquiry, payment issuance, payment status), validates both boleto families (bank título and arrecadação) with their own check-digit rules, and writes every state change and the message it causes in one transaction (transactional outbox). The code is a Maven multi-module monorepo that runs as four containers (payment, balance, settlement and a mock settlement provider). The beneficiário registry, the payer balance and the settlement network are mocked, and section 6 draws the line between what is computed and what is mocked.
 
 The design rests on one sentence:
 
@@ -17,22 +17,32 @@ Contents: [Run it](#2-run-it), [Demo boletos](#3-demo-boletos), [Architecture](#
 
 ## 2. Run it
 
-Requirements: Docker Engine with Compose v2. No Java or Maven is needed on the host: the image is built by a multi-stage Dockerfile that uses the committed Maven wrapper.
+Requirements: Docker Engine with Compose v2. No Java or Maven is needed on the host: the image is built by a multi-stage Dockerfile that uses the committed Maven wrapper, once per service (`--build-arg MODULE=payment`, and so on).
 
 ```bash
-docker compose up --build      # Kafka (KRaft) + Postgres + app
+docker compose up --build      # Kafka (KRaft) + Postgres + four services
 ./smoke.sh                     # guided tour, needs only curl, grep, sed
+./chaos.sh                     # stops one service at a time (see "Chaos" in section 4)
 ```
 
-Compose uses healthchecks with `depends_on: service_healthy`, so the app starts only after Kafka and Postgres are ready. The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the app at startup. Flyway creates the schema and seeds the accounts.
+Compose uses healthchecks with `depends_on: service_healthy`, so the services start only after Kafka and Postgres are ready. The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the services at startup. Flyway creates each service's schema in its own database and seeds the accounts.
+
+| Service | Port | What |
+|---|---|---|
+| `payment` | 8080 | Public API and Swagger UI |
+| `balance` | 8081 | Accounts and reservations (Kafka consumer, internal HTTP API) |
+| `settlement` | 8082 | Settlement participant (Kafka consumer) |
+| `mock-settlement` | 8083 | Fake external settlement provider |
 
 | URL | What |
 |---|---|
 | http://localhost:8080/swagger-ui/index.html | Swagger UI (`/swagger-ui.html` redirects there) |
 | http://localhost:8080/api/v1/boletos?code=... | Inquiry |
-| http://localhost:8080/actuator/health | Health |
+| http://localhost:8080/actuator/health | Health (every service has its own, on its own port) |
 
-Postgres is published on `localhost:5432` (user, password and database `boletopay`) and Kafka on `localhost:29092`, in case you want to look inside while a saga runs.
+Postgres is published on `localhost:5432` (user and password `boletopay`) and Kafka on `localhost:29092`, in case you want to look inside while a saga runs. One Postgres instance holds four databases, `payment`, `balance`, `settlement` and `mocksettlement`, created by `docker/postgres/init.sql`.
+
+**Old volumes.** The Flyway history was squashed into one baseline per module, and the Postgres init script only runs on a fresh volume. If you ran an earlier version of the stack, run `docker compose down -v` first.
 
 **Seeded accounts** (the only accounts that exist; the payer account is part of the payment request):
 
@@ -52,7 +62,7 @@ Paying the R$ 150.00 demo boleto from `ACC-002` produces `REJECTED` with reason 
 5. Payment of the `.88` boleto: settlement refuses the `POST` without recording it, so the saga parks. The scheduler queries settlement (`NEVER_SEEN`), resends the same settlement key and settlement accepts it. The script asserts `resendCount >= 1` and `SETTLEMENT_OUTCOME_UNKNOWN` in the history. In this order the circuit breaker is usually open by the time the first query goes out (see section 5, "Retry, backoff, circuit breaker"), so the query is refused, the saga backs off 10s and the whole step took about 25 seconds in the run recorded here. With a closed breaker it is a few seconds. A resend that runs while the breaker is still open fails fast and is tried again, so the resend count can be 2.
 6. Replay of step 2 with the same `Idempotency-Key`: same `workflowId`, no second saga.
 
-**Tests.** `./mvnw verify` runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe). The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. All integration tests share one Spring context, one database and one broker; each test creates its own account.
+**Tests.** `./mvnw verify` from the root runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe) of every module. The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. See section 10 for the per-module split.
 
 
 ## 3. Demo boletos
@@ -119,7 +129,22 @@ Poll the status of the `.77` payment every second to watch it sit in `RESERVED_B
 
 ## 4. Architecture
 
-Grey boxes are mocked. Both external systems are in-process fakes; their boundaries are real interfaces so the mocking is visible rather than assumed.
+Grey boxes are mocked. The settlement provider is a separate HTTP service (`mock-settlement`), the beneficiário registry is an in-process fake. Both sit behind real interfaces so the mocking is visible rather than assumed.
+
+### Modules
+
+The repository is a Maven multi-module build. Each service has its own `src/main/java/com/boletopay` tree, its own `pom.xml`, `application.yml` and Flyway scripts.
+
+| Module | What |
+|---|---|
+| `shared` | Library, not deployed. Message contracts, the outbox, Kafka config (`boletopay-shared.yml`), `Masking`. |
+| `payment` | Service on 8080. Public API, saga orchestration, settlement scheduler. |
+| `balance` | Service on 8081. Reserve, capture and release funds. |
+| `settlement` | Service on 8082. Calls the provider with retry and circuit breaker. |
+| `mock-settlement` | Service on 8083. Fake external provider. No Kafka and no dependency on `shared`. |
+| `all-in-one` | Assembles the four in one JVM and one database (`boletopay`). Not deployed. Owns the integration tests, `ArchitectureTest` and `ReadmeTest`. |
+
+Build one service with `./mvnw -pl payment -am package`. Each service has its own database on the shared Postgres (`payment`, `balance`, `settlement`, `mocksettlement`) and its own outbox table, so no service reads another's data. Flyway scripts live in each module's `db/migration` and use version namespaces so they can merge in `all-in-one`: outbox `V1`, payment `V100`, balance `V200`, mock settlement `V400`.
 
 ### Bounded contexts
 
@@ -130,9 +155,9 @@ The code is split into three bounded contexts plus a shared kernel and a mock pr
 | `payment` | `saga`, `saga_transition`, idempotency keys | Boleto parsing, validation and inquiry. Saga orchestration and payment status. Settlement follow-up: the scheduler that polls and reconciles (`ReconcileSettlements`). Payment never calls settlement. |
 | `balance` | `account`, `reservation` | `ReserveBalance`, `CaptureReservation`, `ReleaseReservation`, `BalanceQueries`. |
 | `settlement` | None. The provider holds the state. | `SettlePayment`, `QuerySettlement` and `CancelSettlement` commands, each one protected HTTP call (retry and circuit breaker) plus one outbox write. The `SettlementProvider` port. |
-| `shared` | `outbox` | Message contracts (`SagaMessage`, `Topics`), the outbox, Kafka config, `Masking`. |
+| `shared` | `outbox` (one table in each service's database) | Message contracts (`SagaMessage`, `Topics`), the outbox, Kafka config, `Masking`. |
 
-`mockprovider` stands in for an external settlement bank. It belongs to no context, and nothing outside it depends on it. `HttpSettlementProvider` reaches it only over HTTP.
+`mockprovider` stands in for an external settlement bank and lives in the `mock-settlement` module. It belongs to no context, and nothing outside it depends on it. `HttpSettlementProvider` reaches it only over HTTP.
 
 One context as a package map:
 
@@ -158,17 +183,26 @@ com.boletopay.payment
 │   │   └── scheduling    ReconciliationScheduler
 │   └── out
 │       ├── persistence   JpaSagaRepository, JpaIdempotencyRepository
-│       ├── balance       InProcessAccountDirectory,
-│       │                 InProcessReservationStatusQuery
+│       ├── balance       HttpAccountDirectory,
+│       │                 HttpReservationStatusQuery, BalanceHttpClient
 │       └── beneficiario  MockBeneficiarioRegistry
 └── config                PaymentConfig, SagaProperties, ReconciliationProperties
 ```
 
-**Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`). The `InProcess*` adapters in `payment/adapter/out` implement them by calling `balance.application.port.in.BalanceQueriesUseCase`. Payment reaches settlement only through commands on `settlement.commands` and replies on `payment.events`. `ArchitectureTest` enforces the rule. An outbound adapter may use another context's `port/in` types and nothing else. Domain, application, inbound adapters and config never reference another context.
+**Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`). `HttpAccountDirectory` and `HttpReservationStatusQuery` in `payment/adapter/out/balance` implement them through `BalanceHttpClient`, which calls balance over HTTP:
 
-**Consumer groups.** `payment.commands` is read by two groups, `payment-validation` and `balance`, each handling only its own message types (see the topology table). A dedicated `balance.commands` topic is the cleaner end state after a split. It is not built.
+| Call | Used for |
+|---|---|
+| `GET /internal/accounts/{id}` | Reject an unknown payer before a saga exists |
+| `GET /internal/reservations/{sagaId}` | The `reservation` field of the payment status |
 
-**Path to separate services.** The system is deployed as one artifact today. Each context becomes a service by swapping the in-process adapters in `adapter/out` for HTTP clients, giving balance its own database and each service its own outbox. Ports, use cases and domain code stay as they are.
+Both endpoints are on `BalanceQueryController`, hidden from Swagger. The client uses a 500ms connect timeout and a 1s read timeout. Payment reaches settlement only through commands on `settlement.commands`, and balance only through commands on `balance.commands`, with replies on `payment.events`. `ArchitectureTest` (in `all-in-one`, where every module is on one classpath) enforces that the contexts do not depend on each other's internals, and that an outbound adapter may use another context's `port/in` types and nothing else. Domain, application, inbound adapters and config never reference another context.
+
+**With balance down.** `POST /api/v1/payments` answers `503` with `BALANCE_UNAVAILABLE` and stores nothing, so a retry with the same `Idempotency-Key` works once balance is back. `GET /api/v1/payments/status` answers `200` with `reservation: "UNKNOWN"`. Known limitation: a replay of an already accepted `Idempotency-Key` also answers `503` while balance is down, because the account check runs before the idempotency lookup. After balance restarts, payment may keep answering `503` for a few seconds even once balance is healthy. The cause was not diagnosed (the container IP does not change, so it is not DNS caching).
+
+**Consumer groups.** `payment.commands` carries only `ValidateBarcode`, read by group `payment-validation`. `balance.commands` carries the balance commands, read by group `balance`. Each topic has one consumer group, so a message that cannot be decoded is dead-lettered once.
+
+**Runtime shape.** Each context is its own service with its own database and outbox. `all-in-one` keeps the in-process assembly for the integration tests: one JVM, one database, and the service URLs pinned to the same server (`payment.balance.base-url` and `settlement.base-url` point at `localhost`).
 
 ### C4 level 1: system context
 
@@ -202,18 +236,18 @@ C4Container
 
     Person(payer, "API client")
 
-    Container_Boundary(c, "Boleto Payment Service, one Spring Boot app") {
+    Container_Boundary(c, "Boleto Payment Service, three Spring Boot services") {
         Container(api, "REST API", "Spring Boot / springdoc", "3 endpoints + Swagger UI")
         Container(orch, "SAGA Orchestrator", "Kafka consumer + transition function", "SINGLE WRITER of saga state. No external I/O")
-        Container(parts, "Validation + Balance Participants", "Kafka consumers", "Validate barcode, reserve / capture / release funds")
+        Container(parts, "Validation + Balance Participants", "Kafka consumers + HTTP", "Validate barcode (payment), reserve / capture / release funds (balance). Balance also answers account and reservation queries")
         Container(sp, "Settlement Participant", "Kafka consumer + Resilience4j", "Settle, query and cancel by command, with retry and circuit breaker. No state")
         Container(recon, "Settlement Scheduler", "@Scheduled", "Claims sagas waiting on settlement, times out or queries. No HTTP calls")
         Container(outbox, "Outbox Dispatcher", "@Scheduled", "Publishes committed outbox rows to Kafka")
     }
 
-    ContainerDb(pg, "PostgreSQL", "Postgres 16", "Saga state + history, outbox, idempotency keys, balances, reservations")
-    ContainerQueue(kafka, "Kafka", "Kafka 3.7 KRaft", "payment.commands, settlement.commands, payment.events")
-    Container_Ext(mock, "Mock Settlement", "In-process", "MOCKED. accepts with 202, resolves later, query and cancel by key")
+    ContainerDb(pg, "PostgreSQL", "Postgres 16", "One database per service: saga state + history, idempotency keys, balances, reservations, each with its own outbox")
+    ContainerQueue(kafka, "Kafka", "Kafka 3.7 KRaft", "payment.commands, balance.commands, settlement.commands, payment.events")
+    Container_Ext(mock, "Mock Settlement", "Separate service", "MOCKED. accepts with 202, resolves later, query and cancel by key")
 
     Rel(payer, api, "REST", "HTTPS")
     Rel(api, orch, "start(payment)")
@@ -245,17 +279,17 @@ the scheduler can never interleave a transition.
 
 | Topic | Produced by (via outbox) | Consumed by | Key |
 |---|---|---|---|
-| `payment.commands` | Orchestrator | Validation Participant (group `payment-validation`), Balance Participant (group `balance`) | saga id |
+| `payment.commands` | Orchestrator (`ValidateBarcode`) | Validation Participant (group `payment-validation`) | saga id |
+| `balance.commands` | Orchestrator (`ReserveBalance`, `CaptureReservation`, `ReleaseReservation`) | Balance Participant (group `balance`) | saga id |
 | `settlement.commands` | Orchestrator (`SettlePayment`, `QuerySettlement`, `CancelSettlement`) | Settlement Participant (group `settlement`) | saga id |
 | `payment.events` | All participants | Orchestrator (group `orchestrator`) | saga id |
 | `payment.dlq` | Consumer error handler | none (inspected by hand) | saga id |
 
 Keying by saga id guarantees per-saga ordering within a partition while
 allowing parallelism across sagas. Settlement has its own topic so a slow
-settlement call cannot delay validation or balance commands. Validation and
-balance read `payment.commands` in separate consumer groups, each handling
-only its own message types, so a decode failure on `payment.commands` is
-dead-lettered once per consuming group.
+settlement call cannot delay validation or balance commands. Each command
+topic has a single consuming group, so a decode failure is dead-lettered
+once.
 
 Consumers commit their Kafka offset only **after** their database
 transaction commits. A crash between the two redelivers the message, which
@@ -266,6 +300,20 @@ in place with no time limit (500ms, x2, at most 10s apart), so the message is
 processed once Postgres is back. Any other processing failure (a bug) is
 retried the same way for 2 minutes and then goes to `payment.dlq`, and the
 saga stays visibly in its current state.
+
+### Chaos
+
+`./chaos.sh` runs against a stack started with `docker compose up -d --wait`. It stops one service at a time, checks the saga copes, and starts everything again on exit, pass or fail. It needs curl, grep, sed and `docker compose` (it reads the balance with `docker compose exec postgres psql`).
+
+| # | Scenario | What it proves |
+|---|---|---|
+| 1 | Balance down at the door | `POST /api/v1/payments` answers `503` `BALANCE_UNAVAILABLE` and stores nothing. After balance is back, the same `Idempotency-Key` gets `202` and the saga reaches `DONE`. |
+| 2 | Status survives balance down | The status of a `DONE` saga answers `200` with `reservation: "UNKNOWN"`. |
+| 3 | Settlement down mid-saga | The saga rests in `RESERVED_BALANCE` with funds held (checked for 8s, the accept timeout is 30s). When settlement is back it reaches `DONE`. |
+| 4 | Payment killed after accepting the request | The saga recovers through payment's own outbox and the step timeout, and reaches `DONE`. |
+| 5 | Settlement provider down | Settlement exhausts its retries (3 x 2s timeout) and reports the outcome unknown, so the saga parks in `SETTLEMENT_UNKNOWN` in about 5s. The balance does not move while parked. When the provider is back, the saga reaches `DONE` with the reservation `CAPTURED`. |
+
+After a restart the script retries a `503` from payment for up to 15s, because of the delay described under "With balance down" above.
 
 ### Transactional outbox
 
@@ -416,9 +464,9 @@ table in the participant.
 | Message | Kind | Topic | Producer → Consumer |
 |---|---|---|---|
 | `ValidateBarcode` | command | `payment.commands` | Orchestrator → Validation |
-| `ReserveBalance` | command | `payment.commands` | Orchestrator → Balance |
-| `CaptureReservation` | command | `payment.commands` | Orchestrator → Balance |
-| `ReleaseReservation` | command | `payment.commands` | Orchestrator → Balance |
+| `ReserveBalance` | command | `balance.commands` | Orchestrator → Balance |
+| `CaptureReservation` | command | `balance.commands` | Orchestrator → Balance |
+| `ReleaseReservation` | command | `balance.commands` | Orchestrator → Balance |
 | `SettlePayment` | command | `settlement.commands` | Orchestrator → Settlement |
 | `QuerySettlement` | command | `settlement.commands` | Orchestrator → Settlement |
 | `CancelSettlement` | command | `settlement.commands` | Orchestrator → Settlement |
@@ -1074,7 +1122,7 @@ Three things are mocked: the settlement service, the beneficiário registry and 
 
 ### Settlement service
 
-**Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service inside the same app, mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in Postgres (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins. A `POST` stores the request as `IN_FLIGHT` together with the outcome it will resolve to. A `GET` or a cancel first resolves a row once `mock-settlement.resolve-after` (2s) has passed since acceptance.
+**Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service, the `mock-settlement` module (port 8083 in compose), mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in its own Postgres database `mocksettlement` (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins. A `POST` stores the request as `IN_FLIGHT` together with the outcome it will resolve to. A `GET` or a cancel first resolves a row once `mock-settlement.resolve-after` (2s) has passed since acceptance.
 
 **Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The provider adapter (`HttpSettlementProvider`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 5xx, a `POST` that does not answer `202`, or a query or cancel body without `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. The client treats any answer to `POST /settlements/{key}` other than `202`, including other 2xx, as unavailable, so it is retried, counts against the circuit breaker, and the saga falls back to a query. The `POST` never carries an outcome. A rejection is a business answer that arrives later, as `REJECTED` from a query, and is never retried.
 
@@ -1127,7 +1175,7 @@ The inquiry response marks the result with `"source": "MOCKED"` and masks the do
 
 ### Payer balance
 
-**Why it is mocked.** No real account system exists. The balance context owns two Postgres tables, `account` and `reservation`, seeded by Flyway with `ACC-001` and `ACC-002`.
+**Why it is mocked.** No real account system exists. The balance context owns two tables in its own database, `account` and `reservation`, seeded by Flyway with `ACC-001` and `ACC-002`.
 
 **Contract.** Reserve, capture and release per saga, applied by the balance context (`ReserveBalance`, `CaptureReservation`, `ReleaseReservation`):
 
@@ -1239,13 +1287,26 @@ Barcodes are logged only as `****{last4}`, through one masking utility (`Masking
 ./mvnw test            # unit tests only
 ```
 
-Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spring context. No test uses `Thread.sleep` in an assertion: they wait with Awaitility, and time is moved through an injected `MutableClock`. Failure injection (settlement unreachable, dispatcher paused) is a runtime toggle on a bean.
+Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thread.sleep` in an assertion: they wait with Awaitility, and time is moved through an injected `MutableClock`. Failure injection (settlement unreachable, dispatcher paused) is a runtime toggle on a bean.
+
+### Tests per module
+
+| Module | Unit tests | Integration tests |
+|---|---|---|
+| `shared` | 22 | none |
+| `payment` | 73 | `PaymentServiceIT` |
+| `balance` | none | `BalanceServiceIT` |
+| `settlement` | 16 | `SettlementServiceIT` |
+| `mock-settlement` | none | `MockSettlementServiceIT` |
+| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 123 |
+
+Each `*ServiceIT` proves that the service starts alone, is healthy and applies exactly its own migrations. Behaviour is tested in `all-in-one`, where all four contexts share one JVM, one Spring context, one database and one broker (each test creates its own account). The test classes named below live there unless they are in a unit test list above. `./mvnw verify` from the root runs everything, and `./mvnw -pl all-in-one -am test -Dtest=ReadmeTest -Dsurefire.failIfNoSpecifiedTests=false` runs only the README checks.
 
 ### Architecture and use-case tests
 
 | Test | What it checks |
 |---|---|
-| `ArchitectureTest` | Domain packages depend only on the JDK and `shared.domain`. Application packages use no adapter technology (Spring web, JDBC and Kafka, Jackson, Resilience4j) and never reference an `adapter` or `config` package of any context. Inbound adapters call use cases only through `port/in` and never touch `port/out`, services or outbound adapters. Only `config` sees `application/service`. Contexts meet only through an outbound adapter calling another context's `port/in`. Every class lives in a ports and adapters package. Nothing outside `mockprovider` depends on it. No cycles between contexts. |
+| `ArchitectureTest` | Domain packages depend only on the JDK and `shared.domain`. Application packages use no adapter technology (Spring web, JDBC and Kafka, Jackson, Resilience4j) and never reference an `adapter` or `config` package of any context. Inbound adapters call use cases only through `port/in` and never touch `port/out`, services or outbound adapters. Only `config` sees `application/service`. Contexts meet only through an outbound adapter calling another context's `port/in`. Every class lives in a ports and adapters package. Nothing outside `mockprovider` depends on it. No cycles between contexts. It runs in `all-in-one`, the only place every module is on one classpath. |
 | `StartPaymentServiceTest` | `StartPayment` runs against in-memory fakes with no Spring context: an unknown account is rejected before any saga exists, a replay with the same body returns the original workflow, reuse with a different body is rejected, a reference-quantity boleto is rejected. |
 | `StartPaymentIT` | The saga row and the outbox row commit in one transaction (`sagaAndOutboxCommitTogether`). |
 | `PaymentRejectionMappingTest` | Every `PaymentRejection` maps to the original HTTP status and reason. |
@@ -1281,7 +1342,7 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spri
 | No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |
 | OpenAPI | `OpenApiIT.documentsTheThreeEndpoints` |
 | Demo boletos parse to their magic amounts | `DemoBoletosTest` |
-| Context starts against real Postgres and Kafka | `ApplicationContextIT` |
+| Context starts against real Postgres and Kafka | `ApplicationContextIT` (all four contexts together), `*ServiceIT` (each service alone) |
 
 The give-up deadline (30 minutes) is not reachable in a live demo, so cases 9 and 10 move the injected clock.
 
