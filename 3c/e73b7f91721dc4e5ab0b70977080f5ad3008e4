@@ -1,0 +1,55 @@
+all-in-one/src/test/java/com/boletopay/payment/application/service/GetPaymentStatusServiceTest.java
+  s_5ac60bb19ed5ef::t_7182fb6b38cee0 1-32
+all-in-one/src/test/java/com/boletopay/support/TestClockConfig.java
+  s_5ac60bb19ed5ef::t_6562c217db8762 3,26-29
+  s_5ac60bb19ed5ef::t_d17429c2e4fecd 30-31
+all-in-one/src/main/java/com/boletopay/payment/application/service/GetPaymentStatusService.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 3,30-35
+all-in-one/src/test/java/com/boletopay/support/IntegrationTest.java
+  s_5ac60bb19ed5ef::t_6562c217db8762 50-51,74,144
+  s_5ac60bb19ed5ef::t_6a36f428236994 49
+all-in-one/src/main/java/com/boletopay/payment/adapter/out/balance/HttpReservationStatusQuery.java
+  s_5ac60bb19ed5ef::t_01a17004233bff 1-21
+all-in-one/src/main/java/com/boletopay/balance/adapter/in/web/BalanceQueryController.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 1-36
+all-in-one/src/main/java/com/boletopay/payment/application/port/in/BalanceUnavailableException.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 1-12
+all-in-one/src/main/java/com/boletopay/payment/adapter/out/balance/BalanceHttpClient.java
+  s_5ac60bb19ed5ef::t_01a17004233bff 1-62
+all-in-one/src/test/java/com/boletopay/payment/adapter/in/web/OpenApiIT.java
+  s_5ac60bb19ed5ef::t_6562c217db8762 18
+all-in-one/src/main/java/com/boletopay/payment/adapter/out/balance/HttpAccountDirectory.java
+  s_5ac60bb19ed5ef::t_01a17004233bff 1-19
+all-in-one/src/main/java/com/boletopay/payment/adapter/in/web/ApiError.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 19
+all-in-one/src/main/java/com/boletopay/payment/adapter/in/web/ApiExceptionHandler.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 3,49-52
+  s_5ac60bb19ed5ef::t_690e7a93a773e2 53-54
+all-in-one/src/test/java/com/boletopay/balance/adapter/in/web/BalanceQueryControllerIT.java
+  s_5ac60bb19ed5ef::t_7182fb6b38cee0 1-59
+all-in-one/src/main/java/com/boletopay/payment/config/BalanceClientProperties.java
+  s_5ac60bb19ed5ef::t_cc1000661f9001 1-12
+all-in-one/src/test/java/com/boletopay/payment/adapter/out/balance/HttpAccountDirectoryTest.java
+  s_5ac60bb19ed5ef::t_7182fb6b38cee0 1-114
+all-in-one/src/test/java/com/boletopay/payment/adapter/in/web/PaymentApiIT.java
+  s_5ac60bb19ed5ef::t_6562c217db8762 34-35,64-78
+  s_5ac60bb19ed5ef::t_c236609efdc099 79-80
+all-in-one/src/test/java/com/boletopay/support/FaultInjectingAccountDirectory.java
+  s_5ac60bb19ed5ef::t_6562c217db8762 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3ce73b7f91721dc4e5ab0b70977080f5ad3008e4",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
