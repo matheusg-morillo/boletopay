@@ -96,25 +96,34 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
   @Transactional
   public void apply(UUID sagaId, Trigger trigger) {
     Optional<Saga> locked = sagas.lockById(sagaId);
+
     if (locked.isEmpty()) {
       log.info("Ignoring {} for unknown saga {}", trigger, sagaId);
       return;
     }
+
     Saga saga = locked.get();
     Optional<Transition> next = TransitionTable.next(saga.state(), trigger);
+
     if (next.isEmpty()) {
       log.info("Ignoring illegal transition sagaId={} state={} trigger={}", sagaId, saga.state(), trigger);
       return;
     }
+
     Transition t = next.get();
     Instant now = now();
+
     SagaState from = saga.state();
     SagaState to = t.to();
+
     sagas.recordTransition(sagaId, from, to, trigger.name(), now);
+
     String key = saga.settlementKey();
     int attempts = saga.attempts();
     int resendCount = saga.resendCount();
+
     Instant nextAttemptAt = saga.nextAttemptAt();
+
     if (t.effect() == Effect.SETTLE_PAYMENT) {
       // First send or resend: settlement gets acceptTimeout to accept before
       // reconciliation times it out.
@@ -123,19 +132,23 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
       }
       nextAttemptAt = now.plus(acceptTimeout);
     }
+
     if (trigger == Trigger.SETTLEMENT_ACCEPTED) {
       nextAttemptAt = now.plus(pollInterval);
       attempts = 0;
     }
+
     if (trigger == Trigger.SETTLEMENT_NOT_SEEN) {
       resendCount++;
     }
+
     if (to == SagaState.SETTLEMENT_UNKNOWN) {
       // Settlement gave up on the call or never answered: reconciliation asks on its
       // next run.
       nextAttemptAt = now;
       attempts = 0;
     }
+
     Saga updated = new Saga(sagaId, to, t.reason(), trigger.name(), saga.barcode(), saga.amountCents(),
         saga.payerAccountId(), key, attempts, resendCount, nextAttemptAt, saga.deadlineAt(),
         saga.createdAt(), now);
