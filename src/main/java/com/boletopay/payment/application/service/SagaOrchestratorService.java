@@ -134,6 +134,14 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
       nextAttemptAt = now.plus(stepTimeout);
     }
 
+    if (t.effect() == Effect.CAPTURE_RESERVATION || t.effect() == Effect.RELEASE_RESERVATION) {
+      // Terminal, but balance has yet to confirm: the scheduler resends until it
+      // does.
+      nextAttemptAt = now.plus(stepTimeout);
+    } else if (to.terminal()) {
+      nextAttemptAt = null;
+    }
+
     if (t.effect() == Effect.SETTLE_PAYMENT) {
       // First send or resend: settlement gets acceptTimeout to accept before
       // reconciliation times it out.
@@ -215,8 +223,11 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
    * {@code VALIDATED} it sends the step's command again (both participants are
    * idempotent), or gives up on validation past the deadline. In
    * {@code RESERVED_BALANCE} it times out an unacknowledged
-   * {@code SettlePayment}. Otherwise it asks settlement for the outcome. A
-   * command already waiting in the outbox is not appended twice.
+   * {@code SettlePayment}. In {@code SETTLEMENT_SENT} and
+   * {@code SETTLEMENT_UNKNOWN} it asks settlement for the outcome. In
+   * {@code DONE} and {@code REJECTED} (scheduled only while balance has not
+   * confirmed) it resends the capture or release. A command already waiting in
+   * the outbox is not appended twice.
    */
   @Transactional
   public void followUp(UUID sagaId) {
@@ -244,7 +255,15 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
           outbox.append(new SagaMessage.QuerySettlement(sagaId, saga.settlementKey()));
         }
       }
-      default -> log.info("Ignoring follow-up sagaId={} state={}", sagaId, saga.state());
+      case DONE, REJECTED -> {
+        // Balance may have confirmed between the claim and this lock.
+        if (saga.nextAttemptAt() == null) {
+          return;
+        }
+        resendStep(saga, saga.state() == SagaState.DONE
+            ? new SagaMessage.CaptureReservation(sagaId)
+            : new SagaMessage.ReleaseReservation(sagaId));
+      }
     }
   }
 
@@ -322,8 +341,14 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
       log.info("Ignoring {} for unknown saga {}", event.getClass().getSimpleName(), sagaId);
       return;
     }
-    SagaState state = saga.get().state();
-    sagas.recordTransition(sagaId, state, state, event.getClass().getSimpleName(), now());
+    Saga s = saga.get();
+    if (s.nextAttemptAt() == null) {
+      log.info("Ignoring duplicate {} sagaId={}", event.getClass().getSimpleName(), sagaId);
+      return;
+    }
+    Instant now = now();
+    sagas.recordTransition(sagaId, s.state(), s.state(), event.getClass().getSimpleName(), now);
+    sagas.update(withSchedule(s, s.attempts(), null, now));
   }
 
   @Transactional

@@ -21,9 +21,8 @@ public interface SagaRepository {
   void update(Saga s);
 
   /**
-   * Claims RESERVED_BALANCE, SETTLEMENT_SENT and SETTLEMENT_UNKNOWN sagas whose
-   * next attempt is due by leasing
-   * them; one statement, so it is its own transaction.
+   * Claims sagas whose next attempt is due by leasing them; one statement, so it
+   * is its own transaction. A saga with nothing left to do has no next attempt.
    */
   List<Saga> claimDue(Instant now, Duration lease, int limit);
 

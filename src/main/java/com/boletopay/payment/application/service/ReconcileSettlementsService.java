@@ -11,8 +11,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 /**
- * Claims sagas that are waiting on a participant (RECEIVED, VALIDATED,
- * RESERVED_BALANCE, SETTLEMENT_SENT, SETTLEMENT_UNKNOWN) and hands each
+ * Claims sagas that are waiting on a participant (every non-terminal state,
+ * and DONE or REJECTED until balance confirms the capture or release) and hands each
  * to {@link SagaOrchestratorService#followUp}. It never calls settlement:
  * queries go out through the outbox and
  * their replies come back as messages. Built in {@code PaymentConfig}.

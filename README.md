@@ -427,7 +427,7 @@ table in the participant.
 | `SettlementAccepted` / `SettlementOutcomeUnknown` | event | `payment.events` | Settlement → Orchestrator (answers to `SettlePayment`) |
 | `SettlementStatus` (`SETTLED`, `REJECTED`, `IN_FLIGHT`, `NEVER_SEEN`, `UNREACHABLE`) | event | `payment.events` | Settlement → Orchestrator (answer to `QuerySettlement`) |
 | `SettlementCancelResult` (`CANCELLED`, `ALREADY_SETTLED`, `ALREADY_REJECTED`, `IN_FLIGHT`, `UNREACHABLE`) | event | `payment.events` | Settlement → Orchestrator (answer to `CancelSettlement`) |
-| `ReservationCaptured` / `ReservationReleased` | event | `payment.events` | Balance → Orchestrator (recorded in history only) |
+| `ReservationCaptured` / `ReservationReleased` | event | `payment.events` | Balance → Orchestrator (recorded in history; ends the terminal saga's follow-up) |
 
 ### States
 
@@ -541,8 +541,9 @@ Because the key and the command commit together, a saga in
 not the command has been published or executed yet.
 
 **When the scheduler acts.** `next_attempt_at` is the only schedule. The
-scheduler claims sagas in `RECEIVED`, `VALIDATED`, `RESERVED_BALANCE`,
-`SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN` whose `next_attempt_at` has passed.
+scheduler claims every saga whose `next_attempt_at` has passed. It is set in
+every non-terminal state and, in `DONE` or `REJECTED`, only until balance
+confirms the capture or release. Once nothing is left to do it is null.
 For a `RECEIVED` or `VALIDATED` saga it is the step timeout: once it passes,
 the orchestrator sends `ValidateBarcode` or `ReserveBalance` again. Both
 participants are idempotent (balance dedupes on the saga id), so a lost
@@ -557,6 +558,8 @@ ask settlement next:
 | The saga just got | `next_attempt_at` | Why |
 |---|---|---|
 | Created in `RECEIVED`, or entered `VALIDATED` | now + `saga.step-timeout` (30s) | The participant gets time to reply |
+| Entered `DONE` or `REJECTED` with `CaptureReservation` or `ReleaseReservation` | now + `saga.step-timeout` (30s) | Balance gets time to confirm; the scheduler resends the command until it does |
+| `ReservationCaptured` or `ReservationReleased` received, or entered `REJECTED` with no funds held | null | Nothing left to do |
 | A step command resent, saga in `RECEIVED` or `VALIDATED` | now + `saga.step-timeout` (30s) | Same wait for the resend |
 | `SettlePayment` committed (first send or resend), saga in `RESERVED_BALANCE` | now + `saga.accept-timeout` (30s) | Settlement gets time to accept |
 | `SETTLEMENT_ACCEPTED`, saga in `SETTLEMENT_SENT` | now + `saga.poll-interval` (2s) | First poll shortly after acceptance |
@@ -624,12 +627,13 @@ All of them are externalised to configuration: `outbox.poll-interval`, `settleme
 
 A `@Scheduled` job that follows up sagas waiting on settlement. One round:
 
-1. **Claim.** In a short transaction, select due sagas in `RECEIVED`, `VALIDATED`, `RESERVED_BALANCE`, `SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN`
+1. **Claim.** In a short transaction, select due sagas (`next_attempt_at` passed)
    with `FOR UPDATE SKIP LOCKED` (so multiple instances cannot claim the same
    saga) and push their `next_attempt_at` forward as a lease. Commit.
 2. **Follow up.** For each claimed saga, the orchestrator locks the row and, in one transaction:
    - in `RECEIVED` or `VALIDATED`, appends the step's command again, unless one is still unsent (in `RECEIVED` past the deadline, applies `DEADLINE_PASSED`);
    - in `RESERVED_BALANCE`, applies `SETTLEMENT_TIMED_OUT`;
+   - in `DONE` or `REJECTED`, appends `CaptureReservation` or `ReleaseReservation` again, unless one is still unsent;
    - in `SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN`, appends a `QuerySettlement(K)` to the outbox, unless one is still unsent.
 3. **Reply.** The settlement participant queries settlement and publishes a `SettlementStatus`. The orchestrator maps it with the table in "Transitions". Only past the give-up
    deadline does a `NEVER_SEEN` lead to `CancelSettlement(K)`.
@@ -1211,7 +1215,7 @@ The modulo 11 remainder conventions and the date-factor rollover are the two pla
 Three distinct layers, often conflated.
 
 1. **`Idempotency-Key` header.** A unique constraint on the key. A replay returns the original workflow id without creating a second saga (`202` on creation, `200` on replay). The key is scoped to the key alone and the stored record keeps a hash of the request body, so the same key with a different body is a client error (`409`, `IDEMPOTENCY_KEY_REUSED`). A replay that arrives while the first request is still in flight resolves on the unique constraint and reads the existing saga. Keys are retained indefinitely in this exercise.
-2. **Idempotent consumers.** Every Kafka message can arrive more than once. The orchestrator absorbs duplicates through its state guard: an event for a saga in a state that does not accept it is a logged no-op, and `DONE` and `REJECTED` absorb everything. Participants dedupe on their own: a reservation is unique per saga id, so a duplicate `ReserveBalance` re-emits the original answer rather than deciding again. After a hold it re-emits `BalanceReserved` without holding funds twice. After a decline (recorded as a `DECLINED` row) it re-emits `InsufficientFunds`, so a balance that rose in between cannot produce a hold that the already `REJECTED` saga would never capture or release. A duplicate `CaptureReservation` or `ReleaseReservation` moves no money and re-emits `ReservationCaptured` or `ReservationReleased`, so a resent command always gets its answer. A duplicate `SettlePayment` reuses the same key, which settlement dedupes.
+2. **Idempotent consumers.** Every Kafka message can arrive more than once. The orchestrator absorbs duplicates through its state guard: an event for a saga in a state that does not accept it is a logged no-op, and `DONE` and `REJECTED` absorb everything. Participants dedupe on their own: a reservation is unique per saga id, so a duplicate `ReserveBalance` re-emits the original answer rather than deciding again. After a hold it re-emits `BalanceReserved` without holding funds twice. After a decline (recorded as a `DECLINED` row) it re-emits `InsufficientFunds`, so a balance that rose in between cannot produce a hold that the already `REJECTED` saga would never capture or release. A duplicate `CaptureReservation` or `ReleaseReservation` moves no money and re-emits `ReservationCaptured` or `ReservationReleased`, so a resend from the scheduler always gets its answer. The orchestrator records the first of those and ignores the rest. A duplicate `SettlePayment` reuses the same key, which settlement dedupes.
 3. **Idempotent compensation.** Release is reachable from the Kafka path and from reconciliation. It is keyed on the reservation id and guarded so a double release cannot double-credit.
 
 **Reservation lifecycle.** A reservation is `HELD`, then exactly one of `CAPTURED` or `RELEASED`, and every terminal saga lands on one:
@@ -1259,6 +1263,8 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7) and share one Spri
 | 8 | `NEVER_SEEN` before the deadline resends with the same key and reaches `DONE`. A late copy of the original request settles nothing twice | `ReconciliationIT` (`amount88NeverSeenResendsSameKeyAndReachesDone`, `resendSkippedWhileSettlePaymentStillUnsent`), `MockSettlementIT` (`amount88RefusesUntilQueried`, `repeatPostOnKnownKeyIsAccepted`) |
 | 9 | Past the deadline, `NEVER_SEEN`, `cancel`, `REJECTED` with release, and a delayed `settle(K)` cannot pay because K stays cancelled | `ReconciliationIT` (`pastDeadlineNeverSeenCancelsAndReleases`, `delayedSettleAfterCancelIsRejectedAndSagaStaysRejected`), `MockSettlementIT.cancelOfUnknownKeyFencesLaterSettle` |
 | 10 | Past the deadline with settlement unreachable, the saga stays parked and funds stay held | `ReconciliationIT.pastDeadlineUnreachableStaysParkedWithFundsHeld` |
+| 11 | A lost `ValidateBarcode`/`ReserveBalance` or its reply is resent after the step timeout, and funds are held once | `EarlyStepRecoveryIT` |
+| 12 | A lost capture or release, or its reply, is resent until balance confirms | `ReservationFollowUpIT` |
 
 ### Other layers
 
