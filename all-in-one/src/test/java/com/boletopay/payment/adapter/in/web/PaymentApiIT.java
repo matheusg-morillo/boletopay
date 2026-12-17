@@ -235,6 +235,20 @@ class PaymentApiIT extends IntegrationTest {
   }
 
   @Test
+  void accountIdWithSlashReturns400InvalidRequestBody() {
+    Reply r = post(key(), DemoBoletos.HAPPY_150_00, "ACC/001");
+    assertThat(r.status()).isEqualTo(400);
+    assertThat(r.body().get("reason").asText()).isEqualTo("INVALID_REQUEST_BODY");
+  }
+
+  @Test
+  void overlongAccountIdReturns400InvalidRequestBody() {
+    Reply r = post(key(), DemoBoletos.HAPPY_150_00, "ACC-" + "9".repeat(4_096));
+    assertThat(r.status()).isEqualTo(400);
+    assertThat(r.body().get("reason").asText()).isEqualTo("INVALID_REQUEST_BODY");
+  }
+
+  @Test
   void missingJsonBodyReturns400InvalidRequestBody() {
     var res = http.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON)
         .header("Idempotency-Key", key()).retrieve().toEntity(JsonNode.class);
