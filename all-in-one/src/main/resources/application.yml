@@ -7,3 +7,12 @@ spring:
     password: boletopay
   # Flyway uses the default classpath:db/migration, which merges the folder of every module jar. Version
   # ranges keep their order: outbox 1, payment 100, balance 200, mocksettlement 400.
+
+# Every context runs in this process, so payment reaches balance and settlement reaches the mock on this
+# same server. Set here so a service module's own application.yml defaults never apply.
+payment:
+  balance:
+    base-url: http://localhost:${server.port:8080}
+
+settlement:
+  base-url: http://localhost:${server.port:8080}/mock-settlement

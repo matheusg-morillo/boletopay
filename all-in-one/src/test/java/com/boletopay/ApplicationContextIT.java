@@ -9,6 +9,7 @@ import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaAdmin;
 
@@ -19,6 +20,8 @@ class ApplicationContextIT extends IntegrationTest {
   KafkaAdmin admin;
   @Autowired
   ApplicationContext context;
+  @Autowired
+  Environment env;
 
   @Test
   void connectsToPostgresAndKafka() throws Exception {
@@ -42,5 +45,16 @@ class ApplicationContextIT extends IntegrationTest {
     assertThat(context.getBeanNamesForType(Clock.class)).containsExactlyInAnyOrder("clock", "mutableClock");
     assertThat(context.getBeanNamesForType(OutboxDispatcher.class)).hasSize(1);
     assertThat(context.getBeanNamesForType(PausableOutboxPoller.class)).hasSize(1);
+  }
+
+  /**
+   * Every service jar on this classpath carries an application.yml too. This one must win: no service's
+   * name, and payment calls balance in this same process.
+   */
+  @Test
+  void usesItsOwnConfiguration() {
+    assertThat(env.getProperty("spring.application.name"))
+        .isNotIn("payment", "balance", "settlement", "mock-settlement");
+    assertThat(env.getProperty("payment.balance.base-url")).isEqualTo("http://localhost:" + PORT);
   }
 }
