@@ -1,0 +1,19 @@
+chaos.sh
+  s_5ac60bb19ed5ef::t_bce189d517bf82 37-38,42-44,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7013c1562118ab6a850566722fd902548c35e43c",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
