@@ -1,0 +1,20 @@
+payment/src/main/java/com/boletopay/payment/adapter/in/web/PaymentController.java
+  s_5ac60bb19ed5ef::t_552d28c45874bf 52-53
+  s_5ac60bb19ed5ef::t_becad56d4042e7 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b19c5dfa8606506928b420df092a12a1d4180a75",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
