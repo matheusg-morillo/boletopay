@@ -17,6 +17,7 @@
     <name>boleto-pay</name>
 
     <modules>
+        <module>shared</module>
         <module>all-in-one</module>
     </modules>
 

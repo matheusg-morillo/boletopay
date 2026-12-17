@@ -1,9 +1,11 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /build
 COPY mvnw pom.xml ./
+COPY shared/pom.xml shared/pom.xml
 COPY all-in-one/pom.xml all-in-one/pom.xml
 COPY .mvn .mvn
 RUN chmod +x mvnw && ./mvnw -q -B dependency:go-offline
+COPY shared/src shared/src
 COPY all-in-one/src all-in-one/src
 RUN ./mvnw -q -B -DskipTests package
 
