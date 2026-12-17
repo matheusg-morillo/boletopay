@@ -1,0 +1,84 @@
+shared/src/main/resources/boletopay-shared.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 1-43
+mock-settlement/src/test/java/com/boletopay/MockSettlementServiceIT.java
+  s_5ac60bb19ed5ef::t_5b8de79936ee71 1-15,22-53
+  s_5ac60bb19ed5ef::t_e169da285af7e5 16-21
+payment/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 1-11,13-15
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 12
+all-in-one/src/test/java/com/boletopay/ApplicationContextIT.java
+  s_5ac60bb19ed5ef::t_e169da285af7e5 5,7-8,11,20-21,35-44
+  s_5ac60bb19ed5ef::t_3c29d8334529f7 45
+payment/pom.xml
+  s_5ac60bb19ed5ef::t_89e922e64101e5 1-102
+pom.xml
+  s_5ac60bb19ed5ef::t_1828d4f09f5a8b 21-24,34-35,47-50
+  s_5ac60bb19ed5ef::t_18eba966244d92 51
+mock-settlement/pom.xml
+  s_5ac60bb19ed5ef::t_89e922e64101e5 1-77
+all-in-one/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 2-3,9-10
+shared/pom.xml
+  s_5ac60bb19ed5ef::t_1828d4f09f5a8b 40-45
+mock-settlement/src/main/java/com/boletopay/MockSettlementServiceApplication.java
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 1-21
+payment/src/main/java/com/boletopay/PaymentServiceApplication.java
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 1-15
+settlement/src/main/java/com/boletopay/SettlementServiceApplication.java
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 1-15
+all-in-one/src/test/java/com/boletopay/ArchitectureTest.java
+  s_5ac60bb19ed5ef::t_bb97fa76f19123 6,51,55-64
+  s_5ac60bb19ed5ef::t_d7bbc23db8d110 52
+  s_5ac60bb19ed5ef::t_252d58cc7cc00b 65
+balance/src/main/java/com/boletopay/balance/domain/ReservationStatus.java
+  s_5ac60bb19ed5ef::t_86f47fe0c8e480 1-9
+settlement/src/main/java/com/boletopay/settlement/domain/QueryResult.java
+  s_5ac60bb19ed5ef::t_86f47fe0c8e480 1-5
+balance/src/main/java/com/boletopay/BalanceServiceApplication.java
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 1-15
+all-in-one/src/test/java/com/boletopay/support/IntegrationTest.java
+  s_5ac60bb19ed5ef::t_fb86be06d35406 5,26-27
+all-in-one/src/main/java/com/boletopay/BoletoPayApplication.java
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 4,6,9-10,13-19,21
+  s_5ac60bb19ed5ef::t_dc02ab170fadbb 5,7,22-27
+settlement/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 1-11,13-14
+  s_5ac60bb19ed5ef::t_e8ba2f66c53ba9 12
+Dockerfile
+  s_5ac60bb19ed5ef::t_60f80013055b39 5-8,13-16
+balance/pom.xml
+  s_5ac60bb19ed5ef::t_89e922e64101e5 1-87
+all-in-one/pom.xml
+  s_5ac60bb19ed5ef::t_1828d4f09f5a8b 22-24,27-29,32-34,37-39,41,43-47,76
+settlement/pom.xml
+  s_5ac60bb19ed5ef::t_89e922e64101e5 1-91
+settlement/src/test/java/com/boletopay/SettlementServiceIT.java
+  s_5ac60bb19ed5ef::t_e169da285af7e5 17-22
+  s_5ac60bb19ed5ef::t_5b8de79936ee71 1-16,23-57
+payment/src/test/java/com/boletopay/PaymentServiceIT.java
+  s_5ac60bb19ed5ef::t_e169da285af7e5 17-22
+  s_5ac60bb19ed5ef::t_5b8de79936ee71 1-16,23-57
+balance/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 1-11
+mock-settlement/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_8a8e16e67024bf 1-15
+balance/src/test/java/com/boletopay/BalanceServiceIT.java
+  s_5ac60bb19ed5ef::t_e169da285af7e5 17-22
+  s_5ac60bb19ed5ef::t_5b8de79936ee71 1-16,23-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3a3ddee03fd5e0c3b811185ebeeabe36acadf85e",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
