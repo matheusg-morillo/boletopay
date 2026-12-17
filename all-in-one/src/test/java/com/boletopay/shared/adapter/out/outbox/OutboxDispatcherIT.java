@@ -126,7 +126,7 @@ class OutboxDispatcherIT extends IntegrationTest {
 
     drain(sagaId);
 
-    List<ConsumerRecord<String, String>> records = consume(Topics.PAYMENT_COMMANDS, sagaId, 3, Duration.ofSeconds(10));
+    List<ConsumerRecord<String, String>> records = consume(Topics.BALANCE_COMMANDS, sagaId, 3, Duration.ofSeconds(10));
     assertThat(records).extracting(r -> codec.decode(r.value())).containsExactly(a, b, c);
   }
 
@@ -175,10 +175,10 @@ class OutboxDispatcherIT extends IntegrationTest {
     // so the same event-id
     // can appear twice (consumers dedupe by event-id). Assert on distinct
     // event-ids, in order.
-    assertThat(distinctByEventId(consume(Topics.PAYMENT_COMMANDS, sagaId, 2)))
+    assertThat(distinctByEventId(consume(Topics.BALANCE_COMMANDS, sagaId, 2)))
         .extracting(r -> codec.decode(r.value()))
         .containsExactly(first, second);
-    assertThat(distinctByEventId(consume(Topics.PAYMENT_COMMANDS, otherSaga, 1)))
+    assertThat(distinctByEventId(consume(Topics.BALANCE_COMMANDS, otherSaga, 1)))
         .hasSize(1);
   }
 
@@ -294,7 +294,7 @@ class OutboxDispatcherIT extends IntegrationTest {
 
     assertThat(unsent(sagas)).isZero();
     Map<String, List<SagaMessage>> bySaga = new java.util.HashMap<>();
-    for (ConsumerRecord<String, String> r : consumeAll(Topics.PAYMENT_COMMANDS, sagas, 2 * sagas.size())) {
+    for (ConsumerRecord<String, String> r : consumeAll(Topics.BALANCE_COMMANDS, sagas, 2 * sagas.size())) {
       bySaga.computeIfAbsent(r.key(), k -> new ArrayList<>()).add(codec.decode(r.value()));
     }
     for (UUID saga : sagas) {

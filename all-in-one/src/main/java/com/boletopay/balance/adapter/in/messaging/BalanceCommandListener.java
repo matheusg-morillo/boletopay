@@ -30,7 +30,7 @@ public class BalanceCommandListener {
     this.release = release;
   }
 
-  @KafkaListener(topics = Topics.PAYMENT_COMMANDS, groupId = "balance")
+  @KafkaListener(topics = Topics.BALANCE_COMMANDS, groupId = "balance")
   public void onCommand(String payload) {
     SagaMessage message = codec.decode(payload);
     MDC.put("sagaId", String.valueOf(message.sagaId()));

@@ -42,8 +42,15 @@ class MessageCodecTest {
   @Test
   void topicRouting() {
     assertThat(Topics.of(new SettlePayment(ID, "stl-x", 1))).isEqualTo("settlement.commands");
-    assertThat(Topics.of(new ReserveBalance(ID, "ACC-001", 1))).isEqualTo("payment.commands");
     assertThat(Topics.of(new BalanceReserved(ID))).isEqualTo("payment.events");
+  }
+
+  @Test
+  void balanceCommandsGoToTheirOwnTopic() {
+    assertThat(Topics.of(new ReserveBalance(ID, "ACC-001", 1))).isEqualTo("balance.commands");
+    assertThat(Topics.of(new SagaMessage.CaptureReservation(ID))).isEqualTo("balance.commands");
+    assertThat(Topics.of(new SagaMessage.ReleaseReservation(ID))).isEqualTo("balance.commands");
+    assertThat(Topics.of(new SagaMessage.ValidateBarcode(ID, "x"))).isEqualTo("payment.commands");
   }
 
   @Test

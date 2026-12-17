@@ -23,6 +23,11 @@ public class KafkaConfig {
   }
 
   @Bean
+  NewTopic balanceCommandsTopic() {
+    return topic(Topics.BALANCE_COMMANDS);
+  }
+
+  @Bean
   NewTopic settlementCommandsTopic() {
     return topic(Topics.SETTLEMENT_COMMANDS);
   }

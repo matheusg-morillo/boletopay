@@ -60,15 +60,15 @@ class BalanceCommandListenerIT extends IntegrationTest {
 
   /**
    * True once the group has committed (so processed without error) every record
-   * currently on payment.commands.
+   * currently on balance.commands.
    */
   private boolean groupCaughtUp(String group) {
     Properties p = new Properties();
     p.put("bootstrap.servers", kafka().getBootstrapServers());
     try (Admin admin = Admin.create(p)) {
-      var ends = admin.describeTopics(List.of(Topics.PAYMENT_COMMANDS)).allTopicNames().get()
-          .get(Topics.PAYMENT_COMMANDS).partitions().stream()
-          .map(i -> new TopicPartition(Topics.PAYMENT_COMMANDS, i.partition()))
+      var ends = admin.describeTopics(List.of(Topics.BALANCE_COMMANDS)).allTopicNames().get()
+          .get(Topics.BALANCE_COMMANDS).partitions().stream()
+          .map(i -> new TopicPartition(Topics.BALANCE_COMMANDS, i.partition()))
           .collect(Collectors.toMap(tp -> tp, tp -> OffsetSpec.latest()));
       var end = admin.listOffsets(ends).all().get();
       Map<TopicPartition, OffsetAndMetadata> committed = admin.listConsumerGroupOffsets(group)
@@ -89,7 +89,7 @@ class BalanceCommandListenerIT extends IntegrationTest {
     String acc = newAccount(100_000);
     UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
-    // Hop 1: ValidateBarcode reaches payment.commands, where both groups read it.
+    // Hop 1: ValidateBarcode reaches payment.commands, which only validation reads.
     dispatcher.dispatchOnce();
     await().atMost(Duration.ofSeconds(30)).until(
         () -> count("SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'BarcodeValidated'", id) == 1);

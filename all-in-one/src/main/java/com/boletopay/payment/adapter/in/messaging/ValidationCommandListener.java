@@ -3,6 +3,7 @@ package com.boletopay.payment.adapter.in.messaging;
 import com.boletopay.payment.application.port.in.ValidateBarcodeUseCase;
 import com.boletopay.shared.adapter.kafka.MessageCodec;
 import com.boletopay.shared.messaging.SagaMessage;
+import com.boletopay.shared.messaging.Topics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -22,7 +23,7 @@ public class ValidationCommandListener {
     this.validation = validation;
   }
 
-  @KafkaListener(topics = "payment.commands", groupId = "payment-validation")
+  @KafkaListener(topics = Topics.PAYMENT_COMMANDS, groupId = "payment-validation")
   public void onCommand(String payload) {
     SagaMessage message = codec.decode(payload);
     MDC.put("sagaId", String.valueOf(message.sagaId()));

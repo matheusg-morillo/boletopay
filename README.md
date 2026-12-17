@@ -24,7 +24,7 @@ docker compose up --build      # Kafka (KRaft) + Postgres + app
 ./smoke.sh                     # guided tour, needs only curl, grep, sed
 ```
 
-Compose uses healthchecks with `depends_on: service_healthy`, so the app starts only after Kafka and Postgres are ready. The four topics (`payment.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the app at startup. Flyway creates the schema and seeds the accounts.
+Compose uses healthchecks with `depends_on: service_healthy`, so the app starts only after Kafka and Postgres are ready. The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the app at startup. Flyway creates the schema and seeds the accounts.
 
 | URL | What |
 |---|---|
