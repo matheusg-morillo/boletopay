@@ -31,6 +31,8 @@ class PaymentApiIT extends IntegrationTest {
   JdbcTemplate jdbc;
   @Autowired
   com.boletopay.payment.domain.boleto.BoletoParser parser;
+  @Autowired
+  com.boletopay.support.FaultInjectingAccountDirectory accountFaults;
 
   private final RestClient http = RestClient.builder()
       .baseUrl("http://localhost:" + PORT)
@@ -57,6 +59,23 @@ class PaymentApiIT extends IntegrationTest {
 
   private static String key() {
     return UUID.randomUUID().toString();
+  }
+
+  @Test
+  void balanceDownAnswers503AndStoresNothing() {
+    String key = key();
+    String acc = newAccount(100_000);
+    accountFaults.unavailable.set(true);
+
+    Reply down = post(key, DemoBoletos.HAPPY_150_00, acc);
+
+    assertThat(down.status()).isEqualTo(503);
+    assertThat(down.body().get("reason").asText()).isEqualTo("BALANCE_UNAVAILABLE");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM idempotency_key WHERE key = ?", Integer.class, key))
+        .isZero();
+
+    accountFaults.unavailable.set(false);
+    assertThat(post(key, DemoBoletos.HAPPY_150_00, acc).status()).isEqualTo(202);
   }
 
   @Test

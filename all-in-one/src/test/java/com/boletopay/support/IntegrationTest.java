@@ -47,6 +47,9 @@ public abstract class IntegrationTest {
   protected FaultInjectingSettlementProvider faults;
 
   @Autowired
+  protected FaultInjectingAccountDirectory accountFaults;
+
+  @Autowired
   protected SettlementResilience resilience;
 
   @Autowired
@@ -68,6 +71,7 @@ public abstract class IntegrationTest {
   void resetSharedFaultState() {
     resilience.circuitBreaker().reset();
     faults.unreachable.set(false);
+    accountFaults.unavailable.set(false);
     faults.queryGates.values().forEach(java.util.concurrent.CountDownLatch::countDown);
     faults.queryGates.clear();
     poller.resume();
@@ -137,6 +141,7 @@ public abstract class IntegrationTest {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
     registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
     registry.add("server.port", () -> PORT);
+    registry.add("payment.balance.base-url", () -> "http://localhost:" + PORT);
     registry.add("settlement.base-url", () -> "http://localhost:" + PORT + "/mock-settlement");
   }
 

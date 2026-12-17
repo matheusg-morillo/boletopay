@@ -1,5 +1,6 @@
 package com.boletopay.support;
 
+import com.boletopay.payment.adapter.out.balance.HttpAccountDirectory;
 import com.boletopay.settlement.adapter.out.http.HttpSettlementProvider;
 import com.boletopay.shared.adapter.out.outbox.OutboxDispatcher;
 import com.boletopay.shared.adapter.out.outbox.OutboxWriter;
@@ -20,6 +21,12 @@ public class TestClockConfig {
   @Primary
   FaultInjectingSettlementProvider faultInjectingSettlementProvider(HttpSettlementProvider http) {
     return new FaultInjectingSettlementProvider(http);
+  }
+
+  @Bean
+  @Primary
+  FaultInjectingAccountDirectory faultInjectingAccountDirectory(HttpAccountDirectory http) {
+    return new FaultInjectingAccountDirectory(http);
   }
 
   @Bean

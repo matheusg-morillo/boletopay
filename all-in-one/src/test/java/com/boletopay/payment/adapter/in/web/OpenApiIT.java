@@ -15,6 +15,7 @@ class OpenApiIT extends IntegrationTest {
     assertThat(docs)
         .contains("/api/v1/boletos", "/api/v1/payments", "/api/v1/payments/status")
         .doesNotContain("/mock-settlement")
+        .doesNotContain("/internal")
         .doesNotContain("/test/header");
   }
 }

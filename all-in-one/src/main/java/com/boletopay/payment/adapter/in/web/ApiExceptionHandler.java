@@ -1,5 +1,6 @@
 package com.boletopay.payment.adapter.in.web;
 
+import com.boletopay.payment.application.port.in.BalanceUnavailableException;
 import com.boletopay.payment.application.port.in.PaymentRejectedException;
 import com.boletopay.payment.domain.boleto.InvalidBoletoException;
 import org.slf4j.Logger;
@@ -43,6 +44,12 @@ public class ApiExceptionHandler {
       case WORKFLOW_NOT_FOUND -> HttpStatus.NOT_FOUND;
     };
     return api(new ApiException(status, error));
+  }
+
+  @ExceptionHandler(BalanceUnavailableException.class)
+  ProblemDetail balanceUnavailable(BalanceUnavailableException e) {
+    log.warn("Balance unavailable: {}", e.getMessage());
+    return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ApiError.BALANCE_UNAVAILABLE));
   }
 
   @ExceptionHandler(ApiException.class)

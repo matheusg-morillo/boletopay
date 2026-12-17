@@ -1,5 +1,6 @@
 package com.boletopay.payment.application.service;
 
+import com.boletopay.payment.application.port.in.BalanceUnavailableException;
 import com.boletopay.payment.application.port.in.GetPaymentStatusUseCase;
 import com.boletopay.payment.application.port.in.PaymentRejectedException;
 import com.boletopay.payment.application.port.in.PaymentRejection;
@@ -26,7 +27,12 @@ public class GetPaymentStatusService implements GetPaymentStatusUseCase {
   public PaymentStatus status(UUID workflowId) {
     Saga saga = sagas.findById(workflowId)
         .orElseThrow(() -> new PaymentRejectedException(PaymentRejection.WORKFLOW_NOT_FOUND));
-    String reservation = reservations.statusOf(workflowId).orElse(null);
+    String reservation;
+    try {
+      reservation = reservations.statusOf(workflowId).orElse(null);
+    } catch (BalanceUnavailableException e) {
+      reservation = "UNKNOWN";
+    }
     return new PaymentStatus(saga, reservation, sagas.history(workflowId));
   }
 }
