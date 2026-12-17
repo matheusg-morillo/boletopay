@@ -25,7 +25,7 @@ docker compose up --build      # Kafka (KRaft) + Postgres + four services
 ./chaos.sh                     # stops one service at a time (see "Chaos" in section 4)
 ```
 
-Compose uses healthchecks with `depends_on: service_healthy`, so the services start only after Kafka and Postgres are ready. The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the services at startup. Flyway creates each service's schema in its own database and seeds the accounts.
+Compose uses healthchecks with `depends_on: service_healthy`, so each service starts only after the Kafka and Postgres it uses are ready (`mock-settlement` uses only Postgres). The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the services at startup. Flyway creates each service's schema in its own database and seeds the accounts.
 
 | Service | Port | What |
 |---|---|---|
@@ -33,6 +33,8 @@ Compose uses healthchecks with `depends_on: service_healthy`, so the services st
 | `balance` | 8081 | Accounts and reservations (Kafka consumer, internal HTTP API) |
 | `settlement` | 8082 | Settlement participant (Kafka consumer) |
 | `mock-settlement` | 8083 | Fake external settlement provider |
+
+Each service module defaults to the port above (`server.port: ${SERVER_PORT:...}`), so the four `*ServiceApplication` classes can run side by side from an IDE. In compose every container sets `SERVER_PORT=8080` and the host port maps to it.
 
 | URL | What |
 |---|---|
@@ -114,7 +116,7 @@ curl -s -X POST http://localhost:8080/api/v1/payments \
 { "workflowId": "d13dd786-a0d0-40cf-a3d8-f56595392c57", "status": "RECEIVED" }
 ```
 
-`202` on creation. A replay with the same key and body returns `200` with the original `workflowId` and its current status. The same key with a different body returns `409`.
+`202` on creation. A replay with the same key and body returns `200` with the original `workflowId` and its current status. The same key with a different body returns `409`. `payerAccountId` must be 1 to 64 letters, digits or hyphens (`ACC-001`), otherwise the request answers `400` `INVALID_REQUEST_BODY`. With balance unreachable it answers `503` `BALANCE_UNAVAILABLE` and stores nothing.
 
 **Status**
 
@@ -122,7 +124,7 @@ curl -s -X POST http://localhost:8080/api/v1/payments \
 curl -s "http://localhost:8080/api/v1/payments/status?workflowId=d13dd786-a0d0-40cf-a3d8-f56595392c57"
 ```
 
-The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED` or `null`), `attempts` (inconclusive follow-up attempts, such as an unreachable settlement), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is a state the saga rests in until settlement accepts the request, so it shows in `history` and in `status` for a moment on every payment.
+The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED`, `null`, or `UNKNOWN` when balance is unreachable), `attempts` (inconclusive follow-up attempts, such as an unreachable settlement), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is a state the saga rests in until settlement accepts the request, so it shows in `history` and in `status` for a moment on every payment.
 
 Poll the status of the `.77` payment every second to watch it sit in `RESERVED_BALANCE`, then go to `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`) when the participant gives up on the `POST`, then to `DONE` when the first query finds it `SETTLED`. A default payment goes `RESERVED_BALANCE`, `SETTLEMENT_SENT`, `DONE`.
 
@@ -196,9 +198,9 @@ com.boletopay.payment
 | `GET /internal/accounts/{id}` | Reject an unknown payer before a saga exists | `204` if the account exists, `404` if not |
 | `GET /internal/reservations/{sagaId}` | The `reservation` field of the payment status | `200 {"status":"HELD"}` (or `CAPTURED`, `RELEASED`), `404` if there is none. A `DECLINED` reservation is also a `404`. |
 
-Both endpoints are on `BalanceQueryController`, hidden from Swagger. The client uses a 500ms connect timeout and a 1s read timeout. Payment reaches settlement only through commands on `settlement.commands`, and balance only through commands on `balance.commands`, with replies on `payment.events`. `ArchitectureTest` (in `all-in-one`, where every module is on one classpath) enforces that the contexts do not depend on each other's internals, and that an outbound adapter may use another context's `port/in` types and nothing else. Domain, application, inbound adapters and config never reference another context.
+Both endpoints are on `BalanceQueryController`, hidden from Swagger. The client uses a 500ms connect timeout and a 1s read timeout. Any answer outside the table (another 4xx, a 5xx, a body that does not decode) counts as balance unavailable. Payment reaches settlement only through commands on `settlement.commands` and sends balance commands only through `balance.commands`, with replies on `payment.events`. `ArchitectureTest` (in `all-in-one`, where every module is on one classpath) enforces that the contexts do not depend on each other's internals, and that an outbound adapter may use another context's `port/in` types and nothing else. Domain, application, inbound adapters and config never reference another context.
 
-**With balance down.** `POST /api/v1/payments` answers `503` with `BALANCE_UNAVAILABLE` and stores nothing, so a retry with the same `Idempotency-Key` works once balance is back. `GET /api/v1/payments/status` answers `200` with `reservation: "UNKNOWN"`. A known limitation is that a replay of an already accepted `Idempotency-Key` also answers `503` while balance is down, because the account check runs before the idempotency lookup. After balance restarts, payment may keep answering `503` for a few seconds even once balance is healthy. The cause was not diagnosed (the container IP does not change, so it is not DNS caching).
+**With balance down.** `POST /api/v1/payments` answers `503` with `BALANCE_UNAVAILABLE` and stores nothing, so a retry with the same `Idempotency-Key` works once balance is back. `GET /api/v1/payments/status` answers `200` with `reservation: "UNKNOWN"`. A known limitation is that a replay of an already accepted `Idempotency-Key` also answers `503` while balance is down, because the account check runs before the idempotency lookup. While balance is stopped, Docker DNS answers NXDOMAIN for `balance`, and the JDK caches a failed lookup for 10s by default. Payment used to keep answering `503` for a few seconds after balance was healthy again. Every image now runs with `-Dsun.net.inetaddr.negative.ttl=0` (set in the `Dockerfile`), so payment resolves balance again on the next request.
 
 **Consumer groups.** `payment.commands` carries only `ValidateBarcode`, read by group `payment-validation`. `balance.commands` carries the balance commands, read by group `balance`. Each topic has one consumer group, so a message that cannot be decoded is dead-lettered once.
 
@@ -313,7 +315,7 @@ saga stays visibly in its current state.
 | 4 | Payment killed after accepting the request | The saga recovers through payment's own outbox and the step timeout, and reaches `DONE`. |
 | 5 | Settlement provider down | The saga parks in `SETTLEMENT_UNKNOWN` in about 5s, after settlement exhausts its retries and reports the outcome as unknown. The balance does not move while parked. When the provider is back, the saga reaches `DONE` with the reservation `CAPTURED`. |
 
-After a restart the script retries a `503` from payment for up to 15s, because of the delay described under "With balance down" above.
+After a restart the script gives a `503` from payment a 3s grace and prints how many retries the `POST` needed. With the DNS setting described under "With balance down" it needs none.
 
 ### Transactional outbox
 
@@ -1227,13 +1229,14 @@ Payment issuance and the other endpoints can additionally return these errors (`
 | `MISSING_IDEMPOTENCY_KEY` | 400 | `POST /payments` without a non-blank `Idempotency-Key` |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Same key with a different request body |
 | `UNKNOWN_ACCOUNT` | 422 | `payerAccountId` does not exist |
+| `BALANCE_UNAVAILABLE` | 503 | Balance service unreachable, timed out or failing. Nothing is stored, so the same request can be sent again. |
 | `ZERO_AMOUNT` | 422 | Valid boleto with amount zero |
 | `AMOUNT_NOT_MONETARY` | 422 | Arrecadação with third digit 7 or 9 (reference quantity). Inquiry still returns it, with the amount marked `NOT_AVAILABLE`. |
 | `WORKFLOW_NOT_FOUND` | 404 | `GET /payments/status` for an id with no saga |
 | `INVALID_WORKFLOW_ID` | 400 | `workflowId` is not a UUID |
 | `MISSING_PARAMETER` | 400 | A required query parameter is missing (for example `code`) |
 | `MISSING_HEADER` | 400 | A required header other than the idempotency key is missing |
-| `INVALID_REQUEST_BODY` | 400 | Body is missing, unreadable or has a blank field |
+| `INVALID_REQUEST_BODY` | 400 | Body is missing, unreadable or has a blank field, or `payerAccountId` is not 1 to 64 letters, digits or hyphens |
 | `INVALID_REQUEST` | 400 (or the framework's 4xx) | Any other malformed request, for example a parameter of the wrong type |
 | `NOT_FOUND` | 404 | No endpoint at that path |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported by the endpoint. The `Allow` header lists the supported ones. |
