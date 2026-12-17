@@ -53,6 +53,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
   private final Duration settlementWindow;
   private final Duration acceptTimeout;
   private final Duration pollInterval;
+  private final Duration stepTimeout;
   private final Clock clock;
 
   /**
@@ -62,15 +63,20 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
    *                      {@code SETTLEMENT_UNKNOWN}
    * @param pollInterval  how often a {@code SETTLEMENT_SENT} saga is asked for
    *                      its outcome
+   * @param stepTimeout   how long a saga waits in {@code RECEIVED} or
+   *                      {@code VALIDATED} for the participant's reply before
+   *                      the scheduler sends the command again
    */
   public SagaOrchestratorService(SagaRepository sagas, IdempotencyRepository idempotency, EventPublisher outbox,
-      Duration settlementWindow, Duration acceptTimeout, Duration pollInterval, Clock clock) {
+      Duration settlementWindow, Duration acceptTimeout, Duration pollInterval, Duration stepTimeout,
+      Clock clock) {
     this.sagas = sagas;
     this.idempotency = idempotency;
     this.outbox = outbox;
     this.settlementWindow = settlementWindow;
     this.acceptTimeout = acceptTimeout;
     this.pollInterval = pollInterval;
+    this.stepTimeout = stepTimeout;
     this.clock = clock;
   }
 
@@ -87,7 +93,7 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     }
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     sagas.insert(new Saga(id, SagaState.RECEIVED, null, "START", boleto.barcode(), boleto.amountCents(),
-        payerAccountId, null, 0, 0, null, now.plus(settlementWindow), now, now));
+        payerAccountId, null, 0, 0, now.plus(stepTimeout), now.plus(settlementWindow), now, now));
     sagas.recordTransition(id, null, SagaState.RECEIVED, "START", now);
     outbox.append(new SagaMessage.ValidateBarcode(id, boleto.barcode()));
     return new StartResult(id, true);
@@ -123,6 +129,10 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     int resendCount = saga.resendCount();
 
     Instant nextAttemptAt = saga.nextAttemptAt();
+
+    if (t.effect() == Effect.RESERVE_BALANCE) {
+      nextAttemptAt = now.plus(stepTimeout);
+    }
 
     if (t.effect() == Effect.SETTLE_PAYMENT) {
       // First send or resend: settlement gets acceptTimeout to accept before
@@ -201,9 +211,12 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
   }
 
   /**
-   * The scheduler's step for a due saga: times out an unacknowledged
-   * {@code SettlePayment}, or asks settlement for
-   * the outcome. A query already waiting in the outbox is not appended twice.
+   * The scheduler's step for a due saga. In {@code RECEIVED} and
+   * {@code VALIDATED} it sends the step's command again (both participants are
+   * idempotent), or gives up on validation past the deadline. In
+   * {@code RESERVED_BALANCE} it times out an unacknowledged
+   * {@code SettlePayment}. Otherwise it asks settlement for the outcome. A
+   * command already waiting in the outbox is not appended twice.
    */
   @Transactional
   public void followUp(UUID sagaId) {
@@ -214,6 +227,17 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
     }
     Saga saga = locked.get();
     switch (saga.state()) {
+      case RECEIVED -> {
+        if (!now().isBefore(saga.deadlineAt())) {
+          apply(sagaId, Trigger.DEADLINE_PASSED);
+          return;
+        }
+        resendStep(saga, new SagaMessage.ValidateBarcode(sagaId, saga.barcode()));
+      }
+      // Past the deadline too: balance may already hold the funds, and only its
+      // answer tells.
+      case VALIDATED -> resendStep(saga,
+          new SagaMessage.ReserveBalance(sagaId, saga.payerAccountId(), saga.amountCents()));
       case RESERVED_BALANCE -> apply(sagaId, Trigger.SETTLEMENT_TIMED_OUT);
       case SETTLEMENT_SENT, SETTLEMENT_UNKNOWN -> {
         if (!outbox.hasUnsent(sagaId, "QuerySettlement")) {
@@ -222,6 +246,16 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
       }
       default -> log.info("Ignoring follow-up sagaId={} state={}", sagaId, saga.state());
     }
+  }
+
+  private void resendStep(Saga saga, SagaMessage.Command command) {
+    String type = command.getClass().getSimpleName();
+    if (!outbox.hasUnsent(saga.id(), type)) {
+      log.warn("No reply within step timeout, resending {} sagaId={} state={}", type, saga.id(), saga.state());
+      outbox.append(command);
+    }
+    Instant now = now();
+    sagas.update(withSchedule(saga, saga.attempts(), now.plus(stepTimeout), now));
   }
 
   /**

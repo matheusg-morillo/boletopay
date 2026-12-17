@@ -26,7 +26,7 @@ public class PaymentConfig {
   SagaOrchestratorService sagaOrchestrator(SagaRepository sagas, IdempotencyRepository idempotency,
       EventPublisher publisher, SagaProperties props, Clock clock) {
     return new SagaOrchestratorService(sagas, idempotency, publisher, props.settlementWindow(),
-        props.acceptTimeout(), props.pollInterval(), clock);
+        props.acceptTimeout(), props.pollInterval(), props.stepTimeout(), clock);
   }
 
   @Bean

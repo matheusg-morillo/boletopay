@@ -43,6 +43,7 @@ class SchedulerClaimIT extends IntegrationTest {
     assertThat(queries(unknown)).isEqualTo(1);
     assertThat(sagas.findById(validated).orElseThrow().state()).isEqualTo(SagaState.VALIDATED);
     assertThat(queries(validated)).isZero();
+    assertThat(outbox(validated, "ReserveBalance")).isEqualTo(1);
   }
 
   @Test
@@ -65,9 +66,12 @@ class SchedulerClaimIT extends IntegrationTest {
   }
 
   private int queries(UUID id) {
-    return jdbc.queryForObject(
-        "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'QuerySettlement'",
-        Integer.class, id);
+    return outbox(id, "QuerySettlement");
+  }
+
+  private int outbox(UUID id, String type) {
+    return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = ?",
+        Integer.class, id, type);
   }
 
   private UUID insert(SagaState state) {

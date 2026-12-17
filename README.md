@@ -466,7 +466,8 @@ trigger recorded in the history.
 
 ```
 RECEIVED ──BARCODE_VALIDATED──► VALIDATED          + ReserveBalance
-         └─BARCODE_INVALID────► REJECTED           (reason: INVALID_BARCODE)
+         ├─BARCODE_INVALID────► REJECTED           (reason: INVALID_BARCODE)
+         └─DEADLINE_PASSED────► REJECTED           (reason: VALIDATION_ABANDONED)
 
 VALIDATED ──BALANCE_RESERVED──► RESERVED_BALANCE   + key K + SettlePayment(K)
           └─INSUFFICIENT_FUNDS► REJECTED           (reason: INSUFFICIENT_FUNDS)
@@ -540,14 +541,23 @@ Because the key and the command commit together, a saga in
 not the command has been published or executed yet.
 
 **When the scheduler acts.** `next_attempt_at` is the only schedule. The
-scheduler claims sagas in `RESERVED_BALANCE`, `SETTLEMENT_SENT` or
-`SETTLEMENT_UNKNOWN` whose `next_attempt_at` has passed. For a
+scheduler claims sagas in `RECEIVED`, `VALIDATED`, `RESERVED_BALANCE`,
+`SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN` whose `next_attempt_at` has passed.
+For a `RECEIVED` or `VALIDATED` saga it is the step timeout: once it passes,
+the orchestrator sends `ValidateBarcode` or `ReserveBalance` again. Both
+participants are idempotent (balance dedupes on the saga id), so a lost
+reply costs one more round trip and never a second debit. Past the give-up
+deadline a `RECEIVED` saga is rejected (`DEADLINE_PASSED`, reason
+`VALIDATION_ABANDONED`), since no funds are held yet. A `VALIDATED` saga
+keeps asking, because balance may already hold the funds. For a
 `RESERVED_BALANCE` saga it is the acceptance deadline: once it passes, the
 orchestrator applies `SETTLEMENT_TIMED_OUT`. For the other two it is when to
 ask settlement next:
 
 | The saga just got | `next_attempt_at` | Why |
 |---|---|---|
+| Created in `RECEIVED`, or entered `VALIDATED` | now + `saga.step-timeout` (30s) | The participant gets time to reply |
+| A step command resent, saga in `RECEIVED` or `VALIDATED` | now + `saga.step-timeout` (30s) | Same wait for the resend |
 | `SettlePayment` committed (first send or resend), saga in `RESERVED_BALANCE` | now + `saga.accept-timeout` (30s) | Settlement gets time to accept |
 | `SETTLEMENT_ACCEPTED`, saga in `SETTLEMENT_SENT` | now + `saga.poll-interval` (2s) | First poll shortly after acceptance |
 | `IN_FLIGHT` in `SETTLEMENT_SENT` | now + `saga.poll-interval` (2s), fixed | Settlement is working on it, no backoff |
@@ -604,19 +614,21 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Accept timeout (`saga.accept-timeout`) | 30s | Well past the retry budget, so the scheduler does not race a live `POST` |
 | Poll interval (`saga.poll-interval`) | 2s | Matches the mock's `resolve-after`, so a default payment is settled by the second or third poll |
 | Scheduler interval (`reconciliation.interval`) | 1s | Must not exceed the poll interval |
+| Step timeout (`saga.step-timeout`) | 30s | Validation and reservation answer in milliseconds, so 30s only fires when a message was lost |
 | Scheduler lease (`reconciliation.lease`) | 30s | A lost reply re-claims the saga after the lease |
 | Settlement window (give-up deadline) | 30 min | Long enough for any transient outage. Exercised in tests with an injected `Clock`. |
 
-All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `saga.accept-timeout`, `saga.poll-interval`, `saga.settlement-window`, `reconciliation.interval`, `reconciliation.lease`, `reconciliation.batch` and, for the mock, `mock-settlement.resolve-after` (2s) and `mock-settlement.hang` (5s). The backoff multiplier (2) and jitter (20%) are fixed in code. The `.77` sequence parks after about 7.5s and is resolved by the first query.
+All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `saga.accept-timeout`, `saga.poll-interval`, `saga.step-timeout`, `saga.settlement-window`, `reconciliation.interval`, `reconciliation.lease`, `reconciliation.batch` and, for the mock, `mock-settlement.resolve-after` (2s) and `mock-settlement.hang` (5s). The backoff multiplier (2) and jitter (20%) are fixed in code. The `.77` sequence parks after about 7.5s and is resolved by the first query.
 
 ### Settlement scheduler
 
 A `@Scheduled` job that follows up sagas waiting on settlement. One round:
 
-1. **Claim.** In a short transaction, select due sagas in `RESERVED_BALANCE`, `SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN`
+1. **Claim.** In a short transaction, select due sagas in `RECEIVED`, `VALIDATED`, `RESERVED_BALANCE`, `SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN`
    with `FOR UPDATE SKIP LOCKED` (so multiple instances cannot claim the same
    saga) and push their `next_attempt_at` forward as a lease. Commit.
 2. **Follow up.** For each claimed saga, the orchestrator locks the row and, in one transaction:
+   - in `RECEIVED` or `VALIDATED`, appends the step's command again, unless one is still unsent (in `RECEIVED` past the deadline, applies `DEADLINE_PASSED`);
    - in `RESERVED_BALANCE`, applies `SETTLEMENT_TIMED_OUT`;
    - in `SETTLEMENT_SENT` or `SETTLEMENT_UNKNOWN`, appends a `QuerySettlement(K)` to the outbox, unless one is still unsent.
 3. **Reply.** The settlement participant queries settlement and publishes a `SettlementStatus`. The orchestrator maps it with the table in "Transitions". Only past the give-up
@@ -1176,7 +1188,7 @@ Payment issuance and the other endpoints can additionally return these errors (`
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Request body with a `Content-Type` the endpoint does not accept |
 | `INTERNAL_ERROR` | 500 | Unexpected server error. The body carries no exception message or stack trace; the details go to the log. |
 
-A saga can also end `REJECTED` with one of these reasons: `INVALID_BARCODE`, `INSUFFICIENT_FUNDS`, `SETTLEMENT_REJECTED`, `SETTLEMENT_ABANDONED`.
+A saga can also end `REJECTED` with one of these reasons: `INVALID_BARCODE`, `VALIDATION_ABANDONED`, `INSUFFICIENT_FUNDS`, `SETTLEMENT_REJECTED`, `SETTLEMENT_ABANDONED`.
 
 ### Verification sources
 

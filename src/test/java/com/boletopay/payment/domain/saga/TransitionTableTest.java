@@ -20,6 +20,7 @@ class TransitionTableTest {
     return Stream.of(
         Arguments.of(RECEIVED, BARCODE_VALIDATED, VALIDATED, RESERVE_BALANCE, null),
         Arguments.of(RECEIVED, BARCODE_INVALID, REJECTED, null, "INVALID_BARCODE"),
+        Arguments.of(RECEIVED, DEADLINE_PASSED, REJECTED, null, "VALIDATION_ABANDONED"),
         Arguments.of(VALIDATED, BALANCE_RESERVED, RESERVED_BALANCE, SETTLE_PAYMENT, null),
         Arguments.of(VALIDATED, INSUFFICIENT_FUNDS, REJECTED, null, "INSUFFICIENT_FUNDS"),
 

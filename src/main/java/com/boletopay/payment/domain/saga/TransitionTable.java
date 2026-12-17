@@ -23,6 +23,9 @@ public final class TransitionTable {
   static {
     put(RECEIVED, Trigger.BARCODE_VALIDATED, VALIDATED, RESERVE_BALANCE, null);
     put(RECEIVED, Trigger.BARCODE_INVALID, REJECTED, null, "INVALID_BARCODE");
+    // No funds are held before VALIDATED, so giving up on validation needs no
+    // compensation.
+    put(RECEIVED, Trigger.DEADLINE_PASSED, REJECTED, null, "VALIDATION_ABANDONED");
 
     put(VALIDATED, Trigger.BALANCE_RESERVED, RESERVED_BALANCE, SETTLE_PAYMENT, null);
     put(VALIDATED, Trigger.INSUFFICIENT_FUNDS, REJECTED, null, "INSUFFICIENT_FUNDS");

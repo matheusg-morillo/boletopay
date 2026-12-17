@@ -26,7 +26,8 @@ interface SpringDataSagaRepository extends JpaRepository<SagaEntity, UUID> {
       UPDATE saga SET next_attempt_at = :leaseUntil
       WHERE id IN (
         SELECT id FROM saga
-        WHERE state IN ('RESERVED_BALANCE', 'SETTLEMENT_SENT', 'SETTLEMENT_UNKNOWN') AND next_attempt_at <= :now
+        WHERE state IN ('RECEIVED', 'VALIDATED', 'RESERVED_BALANCE', 'SETTLEMENT_SENT', 'SETTLEMENT_UNKNOWN')
+          AND next_attempt_at <= :now
         ORDER BY next_attempt_at
         LIMIT :limit
         FOR UPDATE SKIP LOCKED)
