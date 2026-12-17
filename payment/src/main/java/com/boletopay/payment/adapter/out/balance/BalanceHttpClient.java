@@ -8,12 +8,15 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /**
- * Calls the balance service's internal endpoints. Any I/O error, timeout or 5xx
- * is {@link BalanceUnavailableException}; a 404 is an absent answer.
+ * Calls the balance service's internal endpoints. A 404 is an absent answer.
+ * Anything else outside the internal contract (I/O error, timeout, 5xx, any other
+ * 4xx, a body that does not decode) is {@link BalanceUnavailableException} with
+ * the original exception as its cause. Payment validates the account id before
+ * calling, so a 4xx here means balance and payment disagree, not a caller error.
  */
 @Component
 public class BalanceHttpClient {
@@ -39,7 +42,7 @@ public class BalanceHttpClient {
     try {
       return http.get().uri("/internal/accounts/{id}", id).retrieve().toBodilessEntity()
           .getStatusCode().value() == 204;
-    } catch (ResourceAccessException e) {
+    } catch (RestClientException e) {
       throw unreachable(e);
     }
   }
@@ -51,12 +54,12 @@ public class BalanceHttpClient {
         return Optional.empty();
       }
       return Optional.of(String.valueOf(res.getBody().get("status")));
-    } catch (ResourceAccessException e) {
+    } catch (RestClientException e) {
       throw unreachable(e);
     }
   }
 
   private static BalanceUnavailableException unreachable(Exception e) {
-    return new BalanceUnavailableException("Balance unreachable or timed out", e);
+    return new BalanceUnavailableException("Balance unreachable, timed out or answered outside the contract", e);
   }
 }

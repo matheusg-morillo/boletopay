@@ -111,4 +111,36 @@ class HttpAccountDirectoryTest {
     assertThat(client.accountExists("ACC-1")).isTrue();
     assertThat(client.reservationStatus(UUID.randomUUID())).contains("HELD");
   }
+  @Test
+  void clientErrorOtherThanNotFoundIsUnavailable() throws IOException {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext("/", ex -> {
+      ex.sendResponseHeaders(400, -1);
+      ex.close();
+    });
+    server.start();
+    var client = new BalanceHttpClient(new BalanceClientProperties(
+        "http://localhost:" + server.getAddress().getPort(), Duration.ofMillis(500), Duration.ofSeconds(1)));
+    assertThatThrownBy(() -> client.accountExists("ACC-1"))
+        .isInstanceOf(BalanceUnavailableException.class).hasCauseInstanceOf(Exception.class);
+    assertThatThrownBy(() -> client.reservationStatus(UUID.randomUUID()))
+        .isInstanceOf(BalanceUnavailableException.class).hasCauseInstanceOf(Exception.class);
+  }
+
+  @Test
+  void undecodableReservationBodyIsUnavailable() throws IOException {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext("/internal/reservations/", ex -> {
+      byte[] body = "<html>not json</html>".getBytes();
+      ex.getResponseHeaders().add("Content-Type", "application/json");
+      ex.sendResponseHeaders(200, body.length);
+      ex.getResponseBody().write(body);
+      ex.close();
+    });
+    server.start();
+    var client = new BalanceHttpClient(new BalanceClientProperties(
+        "http://localhost:" + server.getAddress().getPort(), Duration.ofMillis(500), Duration.ofSeconds(1)));
+    assertThatThrownBy(() -> client.reservationStatus(UUID.randomUUID()))
+        .isInstanceOf(BalanceUnavailableException.class).hasCauseInstanceOf(Exception.class);
+  }
 }
