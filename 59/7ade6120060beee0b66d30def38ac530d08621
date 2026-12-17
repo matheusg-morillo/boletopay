@@ -1,0 +1,43 @@
+src/main/java/com/boletopay/payment/domain/saga/TransitionTable.java
+  s_f0fecaec249d84::t_1aab1a2ee6ceb2 26-28
+src/main/java/com/boletopay/payment/adapter/out/persistence/SpringDataSagaRepository.java
+  s_f0fecaec249d84::t_1aab1a2ee6ceb2 29-30
+src/main/java/com/boletopay/payment/domain/saga/Trigger.java
+  s_f0fecaec249d84::t_2dc6407ae761ef 14-15
+README.md
+  s_f0fecaec249d84::t_a63d73fcc04a8b 469-470,544-552,559-560,617,621,627,631,1191
+src/main/java/com/boletopay/payment/config/SagaProperties.java
+  s_f0fecaec249d84::t_1aab1a2ee6ceb2 11-12
+src/main/resources/db/migration/V9__early_step_timeout.sql
+  s_f0fecaec249d84::t_677f1b0a7cca10 1-6
+src/test/java/com/boletopay/payment/application/service/SchedulerClaimIT.java
+  s_f0fecaec249d84::t_5b180f03ac1f52 46,69-74
+src/main/java/com/boletopay/payment/application/service/ReconcileSettlementsService.java
+  s_f0fecaec249d84::t_a63d73fcc04a8b 14-15
+src/test/java/com/boletopay/payment/application/service/StartPaymentServiceTest.java
+  s_f0fecaec249d84::t_1aab1a2ee6ceb2 46
+src/main/java/com/boletopay/payment/config/PaymentConfig.java
+  s_f0fecaec249d84::t_1aab1a2ee6ceb2 29
+src/test/java/com/boletopay/payment/application/service/EarlyStepRecoveryIT.java
+  s_f0fecaec249d84::t_b7598d0e72ec00 1-171
+src/test/java/com/boletopay/payment/domain/saga/TransitionTableTest.java
+  s_f0fecaec249d84::t_c821167cdb321a 23
+src/main/java/com/boletopay/payment/application/service/SagaOrchestratorService.java
+  s_f0fecaec249d84::t_41105648cb05e4 56,66-68,71-72,79,96,133-136,214-219,230-240,251-260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "597ade6120060beee0b66d30def38ac530d08621",
+  "prompts": {},
+  "sessions": {
+    "s_f0fecaec249d84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58a70059-1eba-4881-98f5-cd39348a8e9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
