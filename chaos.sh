@@ -34,16 +34,16 @@ post() {
   BODY=${out%$'\n'*}
 }
 
-# post_retry <key>: like post, but retries a 503 for up to 15s. Observed: payment may keep
-# answering 503 for a few seconds after balance restarts, even once balance is healthy.
+# post_retry <key>: like post, with a 3s grace for a 503. The services run with
+# -Dsun.net.inetaddr.negative.ttl=0 (Dockerfile), so payment resolves balance again as soon as it
+# is back and the first POST should pass. Without it the JDK kept the NXDOMAIN cached for 10s.
+# Prints how many retries were needed, so a regression shows up in the output.
 post_retry() {
-  local start=$SECONDS
+  local start=$SECONDS retries=0
   post "$1"
-  while [ "$CODE" = 503 ] && [ $((SECONDS - start)) -lt 15 ]; do sleep 1; post "$1"; done
-  [ "$CODE" != 503 ] || fail "payment still answers 503 after 15s: $BODY"
-  if [ $((SECONDS - start)) -gt 0 ]; then
-    say "  payment reached balance again after $((SECONDS - start))s"
-  fi
+  while [ "$CODE" = 503 ] && [ $((SECONDS - start)) -lt 3 ]; do sleep 1; retries=$((retries + 1)); post "$1"; done
+  [ "$CODE" != 503 ] || fail "payment still answers 503 after 3s: $BODY"
+  say "  POST answered $CODE after $retries retries"
 }
 
 # status <wf> -> sets CODE and BODY (CODE=000 when payment is unreachable)

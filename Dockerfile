@@ -24,4 +24,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 WORKDIR /app
 COPY --from=build /build/${MODULE}/target/${MODULE}-0.0.1-exec.jar /app/app.jar
 EXPOSE 8080
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+# The JDK caches a failed DNS lookup for 10s by default. While a peer container is stopped, Docker DNS
+# answers NXDOMAIN for its name, so callers kept failing for seconds after it was back. Never cache failures.
+ENTRYPOINT ["java","-Dsun.net.inetaddr.negative.ttl=0","-jar","/app/app.jar"]
