@@ -1337,7 +1337,7 @@ Each `*ServiceIT` proves that the service starts alone, is healthy and applies e
 | Retry and circuit breaker | `SettlePaymentServiceTest` (`transientFailureThenAcceptPublishesAccepted`, `openCircuitReportsUnknownWithoutCalling`), `SettlementFollowUpServiceTest` (`queryUnavailablePublishesUnreachable`, `cancelUnavailablePublishesUnreachable`) |
 | Mock settlement contract and magic values | `MockSettlementIT` |
 | Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest`, `KafkaConfigTest` (transient database failures retry without a time limit) |
-| Reservation lifecycle, insufficient funds | `BalanceIT`, `BalanceCommandListenerIT` (`ignoresValidationCommands`, `reservesExactlyOnceAcrossGroups`), `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
+| Reservation lifecycle, insufficient funds | `BalanceIT`, `BalanceCommandListenerIT` (`reservesOnlyOnTheReserveCommand`, `reservesExactlyOnceOnTheHappyPath`), `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
 | Status endpoint: history, deadline, attempts, resend count | `PaymentApiIT.statusShowsHistoryAndDeadline`, `ReconciliationIT.statusShowsAttemptsResendCountAndDeadline` |
 | No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |
 | OpenAPI | `OpenApiIT.documentsTheThreeEndpoints` |

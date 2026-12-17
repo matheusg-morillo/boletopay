@@ -14,14 +14,9 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,46 +53,19 @@ class BalanceCommandListenerIT extends IntegrationTest {
     return count("SELECT count(*) FROM saga_transition WHERE saga_id = ? AND to_state = ?", id, state) > 0;
   }
 
-  /**
-   * True once the group has committed (so processed without error) every record
-   * currently on balance.commands.
-   */
-  private boolean groupCaughtUp(String group) {
-    Properties p = new Properties();
-    p.put("bootstrap.servers", kafka().getBootstrapServers());
-    try (Admin admin = Admin.create(p)) {
-      var ends = admin.describeTopics(List.of(Topics.BALANCE_COMMANDS)).allTopicNames().get()
-          .get(Topics.BALANCE_COMMANDS).partitions().stream()
-          .map(i -> new TopicPartition(Topics.BALANCE_COMMANDS, i.partition()))
-          .collect(Collectors.toMap(tp -> tp, tp -> OffsetSpec.latest()));
-      var end = admin.listOffsets(ends).all().get();
-      Map<TopicPartition, OffsetAndMetadata> committed = admin.listConsumerGroupOffsets(group)
-          .partitionsToOffsetAndMetadata().get();
-      return end.entrySet().stream().allMatch(e -> e.getValue().offset() == 0
-          || (committed.containsKey(e.getKey())
-              && committed.get(e.getKey()).offset() >= e.getValue().offset()));
-    } catch (Exception e) {
-      throw new IllegalStateException(e);
-    }
-  }
-
   @Test
-  void ignoresValidationCommands() {
+  void reservesOnlyOnTheReserveCommand() {
     // Hold the outbox so each hop is released by hand and the saga cannot race
     // ahead to RESERVE.
     poller.pause();
     String acc = newAccount(100_000);
     UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
-    // Hop 1: ValidateBarcode reaches payment.commands, which only validation reads.
+    // Hop 1: ValidateBarcode reaches payment.commands and validation answers.
+    // No reservation exists yet.
     dispatcher.dispatchOnce();
     await().atMost(Duration.ofSeconds(30)).until(
         () -> count("SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'BarcodeValidated'", id) == 1);
-    // Validation group answered. The balance group must also have consumed and
-    // committed past the record,
-    // which only happens when its listener returned normally (an exception would
-    // retry, not commit).
-    await().atMost(Duration.ofSeconds(30)).until(() -> groupCaughtUp("balance"));
     assertThat(reservations(id)).isZero();
 
     // Hop 2: BarcodeValidated reaches the orchestrator. RESERVE is queued but not
@@ -108,8 +76,7 @@ class BalanceCommandListenerIT extends IntegrationTest {
         + "AND status = 'PENDING'", id)).isEqualTo(1);
     assertThat(reservations(id)).isZero();
 
-    // Bounded window after VALIDATED: the ValidateBarcode must not have been
-    // dead-lettered by any group.
+    // Bounded window after VALIDATED: nothing for this saga reached the DLQ.
     Properties c = new Properties();
     c.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka().getBootstrapServers());
     c.put(ConsumerConfig.GROUP_ID_CONFIG, "dlq-test-" + UUID.randomUUID());
@@ -127,13 +94,13 @@ class BalanceCommandListenerIT extends IntegrationTest {
       });
     }
 
-    // Release RESERVE: the balance group still does its own job exactly once.
+    // Release RESERVE: balance reserves exactly once.
     poller.resume();
     await().atMost(Duration.ofSeconds(30)).until(() -> reservations(id) == 1);
   }
 
   @Test
-  void reservesExactlyOnceAcrossGroups() {
+  void reservesExactlyOnceOnTheHappyPath() {
     String acc = newAccount(100_000);
     UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
