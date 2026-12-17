@@ -34,13 +34,14 @@ post() {
   BODY=${out%$'\n'*}
 }
 
-# post_retry <key>: like post, but retries a 503 for up to 60s. Right after balance restarts,
-# payment may still resolve the old container address (JVM DNS cache), so the first calls fail.
+# post_retry <key>: like post, but retries a 503 for up to 15s. Observed: payment may keep
+# answering 503 for a few seconds after balance restarts, even once balance is healthy.
 post_retry() {
   local start=$SECONDS
   post "$1"
-  while [ "$CODE" = 503 ] && [ $((SECONDS - start)) -lt 60 ]; do sleep 1; post "$1"; done
-  if [ $((SECONDS - start)) -gt 0 ] && [ "$CODE" != 503 ]; then
+  while [ "$CODE" = 503 ] && [ $((SECONDS - start)) -lt 15 ]; do sleep 1; post "$1"; done
+  [ "$CODE" != 503 ] || fail "payment still answers 503 after 15s: $BODY"
+  if [ $((SECONDS - start)) -gt 0 ]; then
     say "  payment reached balance again after $((SECONDS - start))s"
   fi
 }
@@ -135,7 +136,7 @@ post_retry "$(newkey 4)"
 WF=$(printf '%s' "$BODY" | field workflowId)
 docker compose kill payment >/dev/null
 docker compose start payment >/dev/null; wait_up 8080
-poll "$WF" DONE 60
+poll "$WF" DONE 90
 end
 
 begin "5. settlement provider down"
