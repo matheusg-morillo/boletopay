@@ -35,6 +35,16 @@ poll() {
   done
 }
 
+say "0. waiting for the four services"
+for port in 8080 8081 8082 8083; do
+  start=$SECONDS
+  until curl -fs "http://localhost:$port/actuator/health" | grep -q '"status":"UP"'; do
+    if [ $((SECONDS - start)) -ge 120 ]; then say "port $port not UP after 120s"; exit 1; fi
+    sleep 1
+  done
+  say "  :$port UP"
+done
+
 say "1. inquiry HAPPY_150_00"
 curl -sS --fail-with-body "$BASE/api/v1/boletos?code=$HAPPY_150_00"; echo
 

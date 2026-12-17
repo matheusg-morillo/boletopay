@@ -1,0 +1,4 @@
+CREATE DATABASE payment;
+CREATE DATABASE balance;
+CREATE DATABASE settlement;
+CREATE DATABASE mocksettlement;
