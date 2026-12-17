@@ -144,8 +144,8 @@ docker compose stop mock-settlement >/dev/null
 post_retry "$(newkey 5)"
 [ "$CODE" = 202 ] || fail "expected 202, got $CODE: $BODY"
 WF=$(printf '%s' "$BODY" | field workflowId)
-# Settlement exhausts its retries (3 x 2s timeout) and reports the outcome unknown, so the saga parks
-# long before saga.accept-timeout (30s).
+# Settlement exhausts its retries and reports the outcome unknown (about 5s observed), so the saga
+# parks long before saga.accept-timeout (30s).
 poll "$WF" SETTLEMENT_UNKNOWN 45
 CENTS=$(account_cents)
 hold_for "$WF" SETTLEMENT_UNKNOWN 5

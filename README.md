@@ -191,14 +191,14 @@ com.boletopay.payment
 
 **Cross-context calls.** The `payment` application declares the ports it needs (`AccountDirectory`, `ReservationStatusQuery`). `HttpAccountDirectory` and `HttpReservationStatusQuery` in `payment/adapter/out/balance` implement them through `BalanceHttpClient`, which calls balance over HTTP:
 
-| Call | Used for |
-|---|---|
-| `GET /internal/accounts/{id}` | Reject an unknown payer before a saga exists |
-| `GET /internal/reservations/{sagaId}` | The `reservation` field of the payment status |
+| Call | Used for | Answers |
+|---|---|---|
+| `GET /internal/accounts/{id}` | Reject an unknown payer before a saga exists | `204` if the account exists, `404` if not |
+| `GET /internal/reservations/{sagaId}` | The `reservation` field of the payment status | `200 {"status":"HELD"}` (or `CAPTURED`, `RELEASED`), `404` if there is none. A `DECLINED` reservation is also a `404`. |
 
 Both endpoints are on `BalanceQueryController`, hidden from Swagger. The client uses a 500ms connect timeout and a 1s read timeout. Payment reaches settlement only through commands on `settlement.commands`, and balance only through commands on `balance.commands`, with replies on `payment.events`. `ArchitectureTest` (in `all-in-one`, where every module is on one classpath) enforces that the contexts do not depend on each other's internals, and that an outbound adapter may use another context's `port/in` types and nothing else. Domain, application, inbound adapters and config never reference another context.
 
-**With balance down.** `POST /api/v1/payments` answers `503` with `BALANCE_UNAVAILABLE` and stores nothing, so a retry with the same `Idempotency-Key` works once balance is back. `GET /api/v1/payments/status` answers `200` with `reservation: "UNKNOWN"`. Known limitation: a replay of an already accepted `Idempotency-Key` also answers `503` while balance is down, because the account check runs before the idempotency lookup. After balance restarts, payment may keep answering `503` for a few seconds even once balance is healthy. The cause was not diagnosed (the container IP does not change, so it is not DNS caching).
+**With balance down.** `POST /api/v1/payments` answers `503` with `BALANCE_UNAVAILABLE` and stores nothing, so a retry with the same `Idempotency-Key` works once balance is back. `GET /api/v1/payments/status` answers `200` with `reservation: "UNKNOWN"`. A known limitation is that a replay of an already accepted `Idempotency-Key` also answers `503` while balance is down, because the account check runs before the idempotency lookup. After balance restarts, payment may keep answering `503` for a few seconds even once balance is healthy. The cause was not diagnosed (the container IP does not change, so it is not DNS caching).
 
 **Consumer groups.** `payment.commands` carries only `ValidateBarcode`, read by group `payment-validation`. `balance.commands` carries the balance commands, read by group `balance`. Each topic has one consumer group, so a message that cannot be decoded is dead-lettered once.
 
@@ -311,7 +311,7 @@ saga stays visibly in its current state.
 | 2 | Status survives balance down | The status of a `DONE` saga answers `200` with `reservation: "UNKNOWN"`. |
 | 3 | Settlement down mid-saga | The saga rests in `RESERVED_BALANCE` with funds held (checked for 8s, the accept timeout is 30s). When settlement is back it reaches `DONE`. |
 | 4 | Payment killed after accepting the request | The saga recovers through payment's own outbox and the step timeout, and reaches `DONE`. |
-| 5 | Settlement provider down | Settlement exhausts its retries (3 x 2s timeout) and reports the outcome unknown, so the saga parks in `SETTLEMENT_UNKNOWN` in about 5s. The balance does not move while parked. When the provider is back, the saga reaches `DONE` with the reservation `CAPTURED`. |
+| 5 | Settlement provider down | The saga parks in `SETTLEMENT_UNKNOWN` in about 5s, after settlement exhausts its retries and reports the outcome as unknown. The balance does not move while parked. When the provider is back, the saga reaches `DONE` with the reservation `CAPTURED`. |
 
 After a restart the script retries a `503` from payment for up to 15s, because of the delay described under "With balance down" above.
 
