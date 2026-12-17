@@ -10,3 +10,8 @@ spring:
 
 settlement:
   base-url: ${SETTLEMENT_BASE_URL:http://localhost:8083/mock-settlement}
+
+# Host port of this service in compose, so services started from the IDE do not collide. The containers
+# set SERVER_PORT=8080.
+server:
+  port: ${SERVER_PORT:8082}

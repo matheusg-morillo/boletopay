@@ -30,6 +30,7 @@ services:
     ports: ["8080:8080"]
     environment:
       DB_HOST: postgres
+      SERVER_PORT: 8080
       DB_NAME: payment
       KAFKA_BOOTSTRAP: kafka:9092
       BALANCE_BASE_URL: http://balance:8080
@@ -47,6 +48,7 @@ services:
     ports: ["8081:8080"]
     environment:
       DB_HOST: postgres
+      SERVER_PORT: 8080
       DB_NAME: balance
       KAFKA_BOOTSTRAP: kafka:9092
     depends_on:
@@ -63,6 +65,7 @@ services:
     ports: ["8082:8080"]
     environment:
       DB_HOST: postgres
+      SERVER_PORT: 8080
       DB_NAME: settlement
       KAFKA_BOOTSTRAP: kafka:9092
       SETTLEMENT_BASE_URL: http://mock-settlement:8080/mock-settlement
@@ -80,10 +83,10 @@ services:
     ports: ["8083:8080"]
     environment:
       DB_HOST: postgres
+      SERVER_PORT: 8080
       DB_NAME: mocksettlement
     depends_on:
       postgres: { condition: service_healthy }
-      kafka: { condition: service_healthy }
     healthcheck:
       test: ["CMD-SHELL", "curl -fs localhost:8080/actuator/health >/dev/null"]
       interval: 5s
