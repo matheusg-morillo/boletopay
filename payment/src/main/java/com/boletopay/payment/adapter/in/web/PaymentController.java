@@ -34,7 +34,9 @@ public class PaymentController {
 
   @PostMapping
   @Operation(summary = "Issue a payment", description = "Starts a payment saga. Idempotent on the Idempotency-Key header: 202 when created, "
-      + "200 with the original workflow on replay, 409 when the key is reused with a different body.")
+      + "200 with the original workflow on replay, 409 when the key is reused with a different body, "
+      + "400 for a missing key or an invalid body, 422 for an invalid boleto or unknown account, "
+      + "503 BALANCE_UNAVAILABLE when the balance service is unreachable (nothing is stored).")
   public ResponseEntity<PaymentAccepted> pay(
       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
       @Valid @RequestBody PaymentRequest request) {
@@ -47,7 +49,8 @@ public class PaymentController {
   }
 
   @GetMapping("/status")
-  @Operation(summary = "Payment workflow status", description = "Current state, reservation, deadline and transition history.")
+  @Operation(summary = "Payment workflow status", description = "Current state, reservation, deadline and transition history. "
+      + "The reservation is UNKNOWN when the balance service is unreachable.")
   public PaymentStatusResponse status(@RequestParam String workflowId) {
     UUID id;
     try {
