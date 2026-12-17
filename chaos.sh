@@ -34,8 +34,8 @@ post() {
   BODY=${out%$'\n'*}
 }
 
-# post_retry <key>: like post, with a 3s grace for a 503. The services run with
-# -Dsun.net.inetaddr.negative.ttl=0 (Dockerfile), so payment resolves balance again as soon as it
+# post_retry <key>: like post, with a 3s grace for a 503. The images set the security property
+# networkaddress.cache.negative.ttl=0 (Dockerfile), so payment resolves balance again as soon as it
 # is back and the first POST should pass. Without it the JDK kept the NXDOMAIN cached for 10s.
 # Prints how many retries were needed, so a regression shows up in the output.
 post_retry() {

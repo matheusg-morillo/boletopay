@@ -22,8 +22,11 @@ FROM eclipse-temurin:21-jre
 ARG MODULE
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+# The JDK caches a failed DNS lookup for 10s (networkaddress.cache.negative.ttl in java.security). While
+# a peer container is stopped, Docker DNS answers NXDOMAIN for its name, so callers kept failing for
+# seconds after it was back. Never cache failures. This must be the security property: java.security
+# sets it, and it wins over the -Dsun.net.inetaddr.negative.ttl system property.
+RUN printf 'networkaddress.cache.negative.ttl=0\n' > /app/dns.security
 COPY --from=build /build/${MODULE}/target/${MODULE}-0.0.1-exec.jar /app/app.jar
 EXPOSE 8080
-# The JDK caches a failed DNS lookup for 10s by default. While a peer container is stopped, Docker DNS
-# answers NXDOMAIN for its name, so callers kept failing for seconds after it was back. Never cache failures.
-ENTRYPOINT ["java","-Dsun.net.inetaddr.negative.ttl=0","-jar","/app/app.jar"]
+ENTRYPOINT ["java","-Djava.security.properties=/app/dns.security","-jar","/app/app.jar"]
