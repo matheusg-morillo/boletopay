@@ -1,0 +1,21 @@
+all-in-one/src/test/java/com/boletopay/balance/adapter/in/messaging/BalanceCommandListenerIT.java
+  s_5ac60bb19ed5ef::t_fd4f432b4055e5 57,64-65,79,97,103
+README.md
+  s_5ac60bb19ed5ef::t_fd4f432b4055e5 1340
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58c8559da2429e4695532252d55808c750eaa956",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
