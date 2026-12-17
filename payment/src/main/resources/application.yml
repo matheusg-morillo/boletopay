@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: payment
+  config:
+    import: classpath:boletopay-shared.yml
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/${DB_NAME:payment}
+    username: boletopay
+    password: boletopay
+  flyway:
+    locations: classpath:db/migration/outbox,classpath:db/migration/payment
+
+payment:
+  balance:
+    base-url: ${BALANCE_BASE_URL:http://localhost:8081}

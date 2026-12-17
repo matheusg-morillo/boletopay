@@ -2,6 +2,7 @@ package com.boletopay.support;
 
 import static org.awaitility.Awaitility.await;
 
+import com.boletopay.BoletoPayApplication;
 import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
@@ -22,7 +23,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
+// Named explicitly: every service module's own application class is on this classpath too.
+@SpringBootTest(classes = BoletoPayApplication.class, webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
 @ActiveProfiles("test")
 @Import(TestClockConfig.class)
 public abstract class IntegrationTest {

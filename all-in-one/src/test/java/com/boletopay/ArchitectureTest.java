@@ -3,6 +3,7 @@ package com.boletopay;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.core.importer.Location;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
@@ -47,8 +48,20 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  * fail on an empty match, since those
  * layers must always have classes.
  */
-@AnalyzeClasses(packages = "com.boletopay", importOptions = ImportOption.DoNotIncludeTests.class)
+@AnalyzeClasses(packages = "com.boletopay",
+    importOptions = { ImportOption.DoNotIncludeTests.class, ArchitectureTest.DoNotIncludeTestJars.class })
 class ArchitectureTest {
+
+  /**
+   * The main classes come from every module's jar (or target/classes), but payment's test-jar is on this
+   * classpath too, and {@link ImportOption.DoNotIncludeTests} only knows test-classes directories.
+   */
+  static final class DoNotIncludeTestJars implements ImportOption {
+    @Override
+    public boolean includes(Location location) {
+      return !location.contains("-tests.jar");
+    }
+  }
 
   private static final String ROOT = "com.boletopay.";
   private static final List<String> BOUNDED_CONTEXTS = List.of("payment", "balance", "settlement");

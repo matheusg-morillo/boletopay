@@ -1,45 +1,11 @@
 spring:
+  config:
+    import: classpath:boletopay-shared.yml
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:5432/boletopay
     username: boletopay
     password: boletopay
-  jpa:
-    # Flyway owns the schema; Hibernate only checks that the entities match it.
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
   flyway:
-    # One baseline per future module; version ranges keep their order: outbox 1, payment 100, balance 200, mocksettlement 400.
+    # Every module's baseline in one database; version ranges keep their order: outbox 1, payment 100,
+    # balance 200, mocksettlement 400.
     locations: classpath:db/migration/outbox,classpath:db/migration/payment,classpath:db/migration/balance,classpath:db/migration/mocksettlement
-  kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:29092}
-    producer:
-      acks: all
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-      properties:
-        enable.idempotence: true
-        # Tied to outbox.send-timeout (5s): a blocked or lingering send must not outlive the dispatch cycle.
-        max.block.ms: 5000
-        request.timeout.ms: 3000
-        delivery.timeout.ms: 5000
-    consumer:
-      group-id: boletopay
-      auto-offset-reset: earliest
-      enable-auto-commit: false
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-    listener:
-      ack-mode: record
-  task:
-    scheduling:
-      # The outbox dispatcher and the scheduler each get a thread, so a large claim batch does not delay
-      # publishing.
-      pool:
-        size: 2
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health

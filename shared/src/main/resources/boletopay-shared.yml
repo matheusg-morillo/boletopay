@@ -1,0 +1,43 @@
+# Settings every service shares. Each service's application.yml imports this file and adds its datasource
+# and Flyway locations.
+spring:
+  jpa:
+    # Flyway owns the schema; Hibernate only checks that the entities match it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:29092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        # Tied to outbox.send-timeout (5s): a blocked or lingering send must not outlive the dispatch cycle.
+        max.block.ms: 5000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: boletopay
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+  task:
+    scheduling:
+      # The outbox dispatcher and the scheduler each get a thread, so a large claim batch does not delay
+      # publishing.
+      pool:
+        size: 2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  config: classpath:logback-spring.xml

@@ -18,6 +18,10 @@
 
     <modules>
         <module>shared</module>
+        <module>payment</module>
+        <module>balance</module>
+        <module>settlement</module>
+        <module>mock-settlement</module>
         <module>all-in-one</module>
     </modules>
 
@@ -27,6 +31,8 @@
         <resilience4j.version>2.2.0</resilience4j.version>
         <archunit.version>1.5.1</archunit.version>
         <springdoc.version>2.5.0</springdoc.version>
+        <!-- The swagger-core version springdoc ${springdoc.version} brings; for modules that only use @Hidden. -->
+        <swagger-annotations.version>2.2.21</swagger-annotations.version>
         <logstash-encoder.version>7.4</logstash-encoder.version>
         <argLine></argLine>
     </properties>
@@ -37,6 +43,11 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-annotations-jakarta</artifactId>
+                <version>${swagger-annotations.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.resilience4j</groupId>
