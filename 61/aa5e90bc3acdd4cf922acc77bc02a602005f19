@@ -1,0 +1,29 @@
+all-in-one/src/main/resources/db/migration/payment/V100__saga.sql
+  s_5ac60bb19ed5ef::t_a45f34d801ee26 1-17
+all-in-one/src/test/java/com/boletopay/ApplicationContextIT.java
+  s_5ac60bb19ed5ef::t_2130f37e5d607b 22-28
+all-in-one/src/main/resources/db/migration/balance/V200__account_and_reservation.sql
+  s_5ac60bb19ed5ef::t_a45f34d801ee26 1-9
+all-in-one/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_15d0bd142a1efb 11-13
+all-in-one/src/main/resources/db/migration/mocksettlement/V400__mock_settlement.sql
+  s_5ac60bb19ed5ef::t_a45f34d801ee26 1-10
+all-in-one/src/main/resources/db/migration/outbox/V1__outbox.sql
+  s_5ac60bb19ed5ef::t_a45f34d801ee26 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "61aa5e90bc3acdd4cf922acc77bc02a602005f19",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
