@@ -1,0 +1,22 @@
+all-in-one/src/test/java/com/boletopay/ApplicationContextIT.java
+  s_5ac60bb19ed5ef::t_80633bd2bd57ee 12,23-24,49-58
+  s_5ac60bb19ed5ef::t_001b4ffbae6e30 59
+all-in-one/src/main/resources/application.yml
+  s_5ac60bb19ed5ef::t_29b7c66af79d12 10-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5205763460529857e9e7c9147f3f1574186ad0fe",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
