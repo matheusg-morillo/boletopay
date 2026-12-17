@@ -15,7 +15,7 @@ class ReadmeTest {
 
   private static String readReadme() {
     try {
-      return Files.readString(Path.of("README.md"));
+      return Files.readString(Path.of("..", "README.md"));
     } catch (IOException e) {
       throw new java.io.UncheckedIOException(e);
     }
