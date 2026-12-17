@@ -45,7 +45,7 @@ class BalanceIT extends IntegrationTest {
   }
 
   @Test
-  void captureTwiceIsNoOp() {
+  void duplicateCaptureRepeatsTheAnswer() {
     String acc = newAccount(100_000);
     UUID id = UUID.randomUUID();
     reserveBalance.reserve(new ReserveBalance(id, acc, 15_000));
@@ -53,11 +53,11 @@ class BalanceIT extends IntegrationTest {
     captureReservation.capture(new CaptureReservation(id));
     assertThat(status(id)).isEqualTo("CAPTURED");
     assertThat(balanceOf(acc)).isEqualTo(85_000);
-    assertThat(emitted(id, "ReservationCaptured")).isEqualTo(1);
+    assertThat(emitted(id, "ReservationCaptured")).isEqualTo(2);
   }
 
   @Test
-  void releaseTwiceCreditsOnce() {
+  void duplicateReleaseCreditsOnceAndRepeatsTheAnswer() {
     String acc = newAccount(100_000);
     UUID id = UUID.randomUUID();
     reserveBalance.reserve(new ReserveBalance(id, acc, 15_000));
@@ -65,7 +65,7 @@ class BalanceIT extends IntegrationTest {
     releaseReservation.release(new ReleaseReservation(id));
     assertThat(status(id)).isEqualTo("RELEASED");
     assertThat(balanceOf(acc)).isEqualTo(100_000);
-    assertThat(emitted(id, "ReservationReleased")).isEqualTo(1);
+    assertThat(emitted(id, "ReservationReleased")).isEqualTo(2);
   }
 
   @Test

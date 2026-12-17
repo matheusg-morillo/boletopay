@@ -4,6 +4,7 @@ import com.boletopay.balance.application.port.in.ReleaseReservationUseCase;
 import com.boletopay.balance.application.port.out.AccountRepository;
 import com.boletopay.balance.application.port.out.ReservationRepository;
 import com.boletopay.balance.domain.Reservation;
+import com.boletopay.balance.domain.ReservationStatus;
 import com.boletopay.shared.application.port.out.EventPublisher;
 import com.boletopay.shared.messaging.SagaMessage;
 import java.time.Clock;
@@ -38,6 +39,9 @@ public class ReleaseReservationService implements ReleaseReservationUseCase {
     }
     if (reservations.release(cmd.sagaId(), clock.instant().truncatedTo(ChronoUnit.MICROS))) {
       accounts.credit(r.get().accountId(), r.get().amountCents());
+      outbox.append(new SagaMessage.ReservationReleased(cmd.sagaId()));
+    } else if (r.get().status() == ReservationStatus.RELEASED) {
+      // A duplicate repeats the answer: the orchestrator resends until it hears it.
       outbox.append(new SagaMessage.ReservationReleased(cmd.sagaId()));
     }
   }
