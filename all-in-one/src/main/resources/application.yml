@@ -8,6 +8,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  flyway:
+    # One baseline per future module; version ranges keep their order: outbox 1, payment 100, balance 200, mocksettlement 400.
+    locations: classpath:db/migration/outbox,classpath:db/migration/payment,classpath:db/migration/balance,classpath:db/migration/mocksettlement
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:29092}
     producer:

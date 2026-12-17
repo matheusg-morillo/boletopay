@@ -19,4 +19,11 @@ class ApplicationContextIT extends IntegrationTest {
     assertThat(jdbc.queryForObject("select 1", Integer.class)).isEqualTo(1);
     assertThat(admin.clusterId()).isNotBlank();
   }
+
+  @Test
+  void appliesEveryModuleMigrationInOrder() {
+    assertThat(jdbc.queryForList(
+        "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
+        .containsExactly("1", "100", "200", "400");
+  }
 }
