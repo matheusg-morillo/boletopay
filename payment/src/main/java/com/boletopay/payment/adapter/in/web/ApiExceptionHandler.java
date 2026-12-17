@@ -48,7 +48,7 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(BalanceUnavailableException.class)
   ProblemDetail balanceUnavailable(BalanceUnavailableException e) {
-    log.warn("Balance unavailable: {}", e.getMessage());
+    log.warn("Balance unavailable, answering 503", e);
     return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ApiError.BALANCE_UNAVAILABLE));
   }
 

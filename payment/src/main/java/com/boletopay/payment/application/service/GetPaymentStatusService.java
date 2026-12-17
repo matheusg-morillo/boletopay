@@ -9,10 +9,14 @@ import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.Saga;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class GetPaymentStatusService implements GetPaymentStatusUseCase {
+
+  private static final Logger log = LoggerFactory.getLogger(GetPaymentStatusService.class);
 
   private final SagaRepository sagas;
   private final ReservationStatusQuery reservations;
@@ -31,6 +35,7 @@ public class GetPaymentStatusService implements GetPaymentStatusUseCase {
     try {
       reservation = reservations.statusOf(workflowId).orElse(null);
     } catch (BalanceUnavailableException e) {
+      log.warn("Balance unavailable, reservation of {} reported as UNKNOWN", workflowId, e);
       reservation = "UNKNOWN";
     }
     return new PaymentStatus(saga, reservation, sagas.history(workflowId));
