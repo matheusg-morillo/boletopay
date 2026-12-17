@@ -68,6 +68,20 @@ poll() {
   done
 }
 
+# wait_reservation <wf> <state> <seconds>: DONE is written before balance applies the
+# CaptureReservation the orchestrator queued in the same transaction, so the reservation catches
+# up a moment later.
+wait_reservation() {
+  local wf=$1 want=$2 limit=$3 res start=$SECONDS
+  while :; do
+    status "$wf"
+    res=$(printf '%s' "$BODY" | field reservation)
+    [ "$res" = "$want" ] && { say "  reservation $want after $((SECONDS - start))s"; return 0; }
+    [ $((SECONDS - start)) -lt "$limit" ] || fail "reservation not $want within ${limit}s: $BODY"
+    sleep 1
+  done
+}
+
 # hold_for <wf> <state> <seconds>: the saga must stay in <state> and keep funds HELD
 hold_for() {
   local wf=$1 want=$2 limit=$3 cur res start=$SECONDS
@@ -153,8 +167,7 @@ hold_for "$WF" SETTLEMENT_UNKNOWN 5
 say "  balance $CENTS cents unchanged while parked"
 docker compose start mock-settlement >/dev/null; wait_up 8083
 poll "$WF" DONE 90
-status "$WF"
-printf '%s' "$BODY" | grep -q '"reservation":"CAPTURED"' || fail "reservation not CAPTURED in: $BODY"
+wait_reservation "$WF" CAPTURED 10
 [ "$(account_cents)" = "$CENTS" ] || fail "balance moved after capture: $CENTS -> $(account_cents)"
 end
 
