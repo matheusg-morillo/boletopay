@@ -5,7 +5,5 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:5432/boletopay
     username: boletopay
     password: boletopay
-  flyway:
-    # Every module's baseline in one database; version ranges keep their order: outbox 1, payment 100,
-    # balance 200, mocksettlement 400.
-    locations: classpath:db/migration/outbox,classpath:db/migration/payment,classpath:db/migration/balance,classpath:db/migration/mocksettlement
+  # Flyway uses the default classpath:db/migration, which merges the folder of every module jar. Version
+  # ranges keep their order: outbox 1, payment 100, balance 200, mocksettlement 400.
