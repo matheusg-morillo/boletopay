@@ -31,8 +31,6 @@ class PaymentApiIT extends IntegrationTest {
   JdbcTemplate jdbc;
   @Autowired
   com.boletopay.payment.domain.boleto.BoletoParser parser;
-  @Autowired
-  com.boletopay.support.FaultInjectingAccountDirectory accountFaults;
 
   private final RestClient http = RestClient.builder()
       .baseUrl("http://localhost:" + PORT)
