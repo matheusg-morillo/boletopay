@@ -1,0 +1,21 @@
+payment/src/test/java/com/boletopay/payment/adapter/out/balance/HttpAccountDirectoryTest.java
+  s_5ac60bb19ed5ef::t_04c91e90c7a829 114-145
+payment/src/main/java/com/boletopay/payment/adapter/out/balance/BalanceHttpClient.java
+  s_5ac60bb19ed5ef::t_506a45b521cd8a 12,15-19,45,57,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "657172c4bd7705eaa5440b2dfe5f0081a49bdb28",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
