@@ -503,7 +503,7 @@ How the orchestrator maps the answer to a `QuerySettlement`:
 |---|---|---|
 | `SETTLED` | `SETTLEMENT_CONFIRMED` | `SETTLEMENT_CONFIRMED` |
 | `REJECTED` | `SETTLEMENT_REJECTED` | `SETTLEMENT_REJECTED` |
-| `IN_FLIGHT` | stays, next poll in `saga.poll-interval` | `SETTLEMENT_ACCEPTED` |
+| `IN_FLIGHT` | stays, next poll in `saga.poll-interval` (past the deadline: backoff) | `SETTLEMENT_ACCEPTED` |
 | `NEVER_SEEN`, before the deadline | `SETTLEMENT_NOT_SEEN` plus an error log | `SETTLEMENT_NOT_SEEN` |
 | `NEVER_SEEN`, past the deadline | appends `CancelSettlement(K)` | appends `CancelSettlement(K)` |
 | `UNREACHABLE` | stays, backoff | stays, backoff |
@@ -564,6 +564,7 @@ ask settlement next:
 | `SettlePayment` committed (first send or resend), saga in `RESERVED_BALANCE` | now + `saga.accept-timeout` (30s) | Settlement gets time to accept |
 | `SETTLEMENT_ACCEPTED`, saga in `SETTLEMENT_SENT` | now + `saga.poll-interval` (2s) | First poll shortly after acceptance |
 | `IN_FLIGHT` in `SETTLEMENT_SENT` | now + `saga.poll-interval` (2s), fixed | Settlement is working on it, no backoff |
+| `IN_FLIGHT` in `SETTLEMENT_SENT`, past the deadline | now + backoff (as for an inconclusive reply) | Still nothing to cancel, but no 2s poll forever |
 | Any entry into `SETTLEMENT_UNKNOWN` | now (`attempts = 0`) | No acceptance is coming, ask settlement |
 | An inconclusive reply (`UNREACHABLE`, cancel `IN_FLIGHT`) | now + backoff (10s after the first, doubling, capped at 5 minutes) | No hot loop against a struggling settlement service |
 
@@ -695,7 +696,7 @@ is answered `202` by the mock (a repeated `POST` is idempotent), so the particip
 terminal. Settlement still reports K as `REJECTED`, so nothing is paid.
 
 Cancel stays gated on `NEVER_SEEN` past the deadline. A request settlement
-still holds (`IN_FLIGHT`) keeps being polled with funds held, and each poll past the deadline is logged as a warning.
+still holds (`IN_FLIGHT`) keeps being polled with funds held. Past the deadline the polls back off like an inconclusive reply (10s, doubling, capped at 5 minutes), and only the first one is logged as a warning.
 
 If settlement is unreachable past the deadline, the saga stays parked with
 funds held. Without a successful `cancel` there is no safe refund. This is

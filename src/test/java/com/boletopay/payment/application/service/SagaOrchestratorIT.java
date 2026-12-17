@@ -283,7 +283,7 @@ class SagaOrchestratorIT extends IntegrationTest {
   }
 
   @Test
-  void inFlightPastDeadlineKeepsPolling() {
+  void inFlightPastDeadlineKeepsPollingWithBackoff() {
     poller.pause();
     UUID id = insert(SagaState.SETTLEMENT_SENT, now().minusSeconds(1));
 
@@ -292,7 +292,8 @@ class SagaOrchestratorIT extends IntegrationTest {
     Saga s = sagas.findById(id).orElseThrow();
     assertThat(s.state()).isEqualTo(SagaState.SETTLEMENT_SENT);
     assertThat(s.lastTrigger()).isEqualTo("SETTLEMENT_ACCEPTED");
-    assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(2));
+    assertThat(s.attempts()).isEqualTo(1);
+    assertThat(s.nextAttemptAt()).isEqualTo(now().plusSeconds(10));
     assertThat(outboxCount(id, "CancelSettlement")).isZero();
   }
 

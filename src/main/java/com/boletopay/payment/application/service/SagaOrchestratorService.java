@@ -298,12 +298,16 @@ public class SagaOrchestratorService implements SagaOrchestratorUseCase {
       case SETTLED -> apply(sagaId, Trigger.SETTLEMENT_CONFIRMED);
       case REJECTED -> apply(sagaId, Trigger.SETTLEMENT_REJECTED);
       case IN_FLIGHT -> {
-        if (!now.isBefore(saga.deadlineAt())) {
-          log.warn("Settlement still in flight past deadline sagaId={} deadline={}", sagaId,
-              saga.deadlineAt());
-        }
         if (state == SagaState.SETTLEMENT_UNKNOWN) {
           apply(sagaId, Trigger.SETTLEMENT_ACCEPTED);
+        } else if (!now.isBefore(saga.deadlineAt())) {
+          // Settlement has it, so no cancel: keep asking, but back off. Warn once,
+          // not on every poll.
+          if (saga.attempts() == 0) {
+            log.warn("Settlement still in flight past deadline, backing off sagaId={} deadline={}", sagaId,
+                saga.deadlineAt());
+          }
+          recordInconclusive(sagaId);
         } else {
           // Fixed poll, no backoff: settlement answered and is still working on it, so
           // the

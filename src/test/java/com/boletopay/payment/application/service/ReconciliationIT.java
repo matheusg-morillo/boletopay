@@ -210,6 +210,28 @@ class ReconciliationIT extends IntegrationTest {
   }
 
   @Test
+  void inFlightPastDeadlineBacksOffWithFundsHeld() {
+    UUID id = parked77(newAccount(100_000));
+    jdbc.update("UPDATE mock_settlement SET outcome = NULL WHERE settlement_key = ?", key(id));
+    runUntilQueried(id);
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT));
+    clock.advance(Duration.ofMinutes(31));
+
+    runUntil(id, s -> s.attempts() == 1);
+    Instant firstBackoff = clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(10);
+    assertThat(saga(id).nextAttemptAt()).isEqualTo(firstBackoff);
+
+    clock.advance(Duration.ofSeconds(10));
+    runUntil(id, s -> s.attempts() == 2);
+    Instant secondBackoff = clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(20);
+    assertThat(saga(id).nextAttemptAt()).isEqualTo(secondBackoff);
+
+    assertThat(saga(id).state()).isEqualTo(SagaState.SETTLEMENT_SENT);
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+  }
+
+  @Test
   void lateAcceptanceInUnknownMovesToSent() {
     UUID id = parkedNeverSeen(newAccount(100_000));
     insertUnresolvedInFlight(id);
