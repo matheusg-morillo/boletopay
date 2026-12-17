@@ -1,0 +1,31 @@
+src/main/java/com/boletopay/payment/application/port/out/SagaRepository.java
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 24-25
+src/main/java/com/boletopay/payment/application/service/SagaOrchestratorService.java
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 137-144,226-230,258-266,344-351
+src/test/java/com/boletopay/payment/application/service/ReservationFollowUpIT.java
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 1-174
+src/main/java/com/boletopay/payment/application/service/ReconcileSettlementsService.java
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 14-15
+src/main/resources/db/migration/V10__reservation_follow_up.sql
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 1-10
+src/main/java/com/boletopay/payment/adapter/out/persistence/SpringDataSagaRepository.java
+  s_f0fecaec249d84::t_e6f4548c7f0ffa 29
+README.md
+  s_f0fecaec249d84::t_d7de49011d874b 430,544-546,561-562,630,636,1218,1266-1267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e8bba3f3dbae9de432d83a7ce3e64c1a9555603",
+  "prompts": {},
+  "sessions": {
+    "s_f0fecaec249d84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58a70059-1eba-4881-98f5-cd39348a8e9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
