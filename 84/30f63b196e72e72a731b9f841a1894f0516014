@@ -1,0 +1,22 @@
+docs/superpowers/plans/2026-12-17-multi-module-services.md
+  s_5ac60bb19ed5ef::t_3212a94e321f10 108-109
+  s_5ac60bb19ed5ef::t_cbf59cc0adce3a 144
+  s_5ac60bb19ed5ef::t_055872d4845685 190
+  s_5ac60bb19ed5ef::t_5e776f28fa4144 1-107,110-143,145-189,191-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8430f63b196e72e72a731b9f841a1894f0516014",
+  "prompts": {},
+  "sessions": {
+    "s_5ac60bb19ed5ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6847be-3c6b-4a5e-b15c-baa69f733383",
+        "model": "unknown"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
