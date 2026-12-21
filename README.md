@@ -91,6 +91,46 @@ This is the short version. [saga.md](docs/saga.md#transitions) has every transit
 
 The settlement provider, the account balances and the beneficiário registry are mocked. Barcode check digits, amount and due date are computed for real.
 
+## Assumptions
+
+The brief leaves these points open. The design is only correct if they hold.
+
+**Settlement service**
+
+- It is asynchronous. It answers `202` when it accepts a request, and the outcome is read later with a query. There is no webhook, so we poll.
+- It accepts an idempotency key that we create (`stl-{sagaId}`) and executes each key at most once, however many times we send it. Without this, a retry could pay twice.
+- It can be queried by that key, and its answer is the source of truth. `NEVER_SEEN` only means that no request with that key has arrived so far.
+- It can cancel by key, atomically with the payment, and a cancelled key is never executed later. Without this, there is no safe refund after a timeout.
+- A business rejection is an explicit answer to a query. Timeouts, 4xx and 5xx say nothing about the outcome.
+- It remembers each key for at least 30 minutes, the time after which we stop resending and try to cancel.
+- It settles the full amount or nothing.
+
+**Payment and boleto**
+
+- A payment is identified by its `Idempotency-Key`, which is unique across all clients and never expires. The same boleto sent with two different keys is two payments.
+- The amount paid is the one in the barcode. Interest, fines, discounts and partial payments are not considered.
+- An overdue boleto can still be paid. The due date is shown in the inquiry but never blocks a payment.
+- Boletos with no amount, or with a reference quantity instead of an amount, can be inquired but not paid.
+- The due date factor restarted in 2025, so one factor can mean two dates. We use the one closest to today.
+- Arrecadação barcodes are treated as having no due date, and the API says so instead of inventing one.
+- The beneficiário is not in the barcode. A real system would look it up in a bank registry (CIP/SPB). We assume that lookup always succeeds.
+
+**Balance**
+
+- Everything is in BRL and there is no overdraft.
+- Reserving debits the account right away, so the stored balance is always the available balance.
+- Capture and release have no business reason to fail, so they are resent until balance confirms them.
+- If settlement stays unreachable, the money stays held with no time limit. Holding it is safer than refunding a boleto that may have been paid.
+
+**Infrastructure**
+
+- Kafka can deliver a message more than once, and keeps the order of messages with the same key (the saga id).
+- Postgres is the source of truth for the saga state.
+- The clocks of the services can be trusted for timeouts and deadlines.
+- Callers are trusted. There is no authentication, and no check that the caller owns the payer account.
+
+The full settlement contract, and what breaks if a real provider does not meet it, is in [mocks.md](docs/mocks.md#settlement-service).
+
 ## Tests
 
 ```bash
