@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.boletopay.mockprovider.MockSettlementMode;
+import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.boleto.BoletoParser;
@@ -30,6 +31,8 @@ class SagaEndToEndIT extends IntegrationTest {
   JdbcTemplate jdbc;
   @Autowired
   SagaRepository sagas;
+  @Autowired
+  ReconcileSettlementsUseCase reconciler;
   @Autowired
   BoletoParser parser;
 
@@ -102,6 +105,38 @@ class SagaEndToEndIT extends IntegrationTest {
     assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
     assertThat(sagas.history(id)).extracting(TransitionRecord::trigger)
         .containsSubsequence("SETTLEMENT_OUTCOME_UNKNOWN", "SETTLEMENT_CONFIRMED");
+    assertThat(jdbc.queryForObject(
+        "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
+        Integer.class, id)).isZero();
+  }
+
+  @Test
+  void settlementThatNeverAnswersKeepsFundsHeldUntilItIsBack() {
+    mockSettlement.mode(MockSettlementMode.NO_RESPONSE);
+    String acc = newAccount(100_000);
+    UUID id = post(DemoBoletos.HAPPY_150_00, acc);
+
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(sagas.history(id))
+        .extracting(TransitionRecord::trigger).contains("SETTLEMENT_OUTCOME_UNKNOWN"));
+    // The queries time out too, so each one only counts an attempt and backs off.
+    await().atMost(Duration.ofSeconds(60)).until(() -> {
+      clock.advance(Duration.ofSeconds(10));
+      reconciler.runOnce();
+      return sagas.findById(id).orElseThrow().attempts() >= 2;
+    });
+
+    assertThat(sagas.findById(id).orElseThrow().state()).isEqualTo(SagaState.SETTLEMENT_UNKNOWN);
+    assertThat(reservationStatus(id)).isEqualTo("HELD");
+    assertThat(jdbc.queryForObject("SELECT status FROM mock_settlement WHERE settlement_key = ?",
+        String.class, "stl-" + id)).isEqualTo("SETTLED");
+
+    mockSettlement.mode(MockSettlementMode.SETTLE);
+    resilience.circuitBreaker().reset();
+    driveUntil(id, SagaState.DONE);
+
+    await().atMost(Duration.ofSeconds(30)).untilAsserted(
+        () -> assertThat(reservationStatus(id)).isEqualTo("CAPTURED"));
+    assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
     assertThat(jdbc.queryForObject(
         "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
         Integer.class, id)).isZero();

@@ -491,6 +491,8 @@ returned `REJECTED`, the saga would have moved to `REJECTED`
 with a release. Had it returned `IN_FLIGHT`, the saga would have moved to
 `SETTLEMENT_SENT` (`SETTLEMENT_ACCEPTED`) and been polled from there. `NEVER_SEEN` is handled in the next two diagrams.
 
+In mock mode `NO_RESPONSE` the queries time out too. Each one comes back as `UNREACHABLE`, so the saga stays in `SETTLEMENT_UNKNOWN`, adds one to `attempts` and backs off (10s, 20s, 40s, up to 5 minutes). It never compensates, not even past the deadline, because settlement may have paid. The first query that is answered finds `SETTLED` and moves it to `DONE`.
+
 ### `NEVER_SEEN` before the deadline: resend
 
 The request never reached settlement, for example because the provider was down.

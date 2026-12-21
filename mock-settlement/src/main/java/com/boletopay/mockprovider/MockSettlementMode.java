@@ -7,5 +7,7 @@ public enum MockSettlementMode {
   /** Accepts the request, which resolves to REJECTED. */
   REJECT,
   /** Accepts the request, which resolves to SETTLED, but the answer comes after the client gave up. */
-  LOSE_RESPONSE
+  LOSE_RESPONSE,
+  /** Accepts the request, which resolves to SETTLED, but no call is answered in time: settle, query or cancel. */
+  NO_RESPONSE
 }

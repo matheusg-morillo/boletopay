@@ -54,6 +54,7 @@ Each `*ServiceIT` proves that the service starts alone, is healthy and applies e
 |---|---|
 | End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `settlementRejectionReleasesOnce`, `lostResponseParksThenReconcilesToDoneWithoutReleasing`), `SagaFlowToSettlementIT` |
 | Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `retriableFailurePastMaxAttemptsStaysPending`, `rolledBackTransactionPublishesNothing`), `OutboxDispatcherTest` |
+| Settlement commits but never answers: funds stay held, then `DONE` when it is back | `SagaEndToEndIT.settlementThatNeverAnswersKeepsFundsHeldUntilItIsBack` |
 | Retry and circuit breaker | `SettlePaymentServiceTest` (`transientFailureThenAcceptPublishesAccepted`, `openCircuitReportsUnknownWithoutCalling`), `SettlementFollowUpServiceTest` (`queryUnavailablePublishesUnreachable`, `cancelUnavailablePublishesUnreachable`) |
 | Mock settlement contract and modes | `MockSettlementIT` |
 | Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest`, `KafkaConfigTest` (transient database failures retry without a time limit) |

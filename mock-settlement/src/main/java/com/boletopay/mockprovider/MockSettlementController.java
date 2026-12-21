@@ -39,12 +39,22 @@ public class MockSettlementController {
   }
 
   @GetMapping("/{key}")
-  public Map<String, String> query(@PathVariable String key) {
-    return Map.of("status", store.query(key));
+  public Map<String, String> query(@PathVariable String key) throws InterruptedException {
+    String status = store.query(key);
+    hangIfNoResponse();
+    return Map.of("status", status);
   }
 
   @PostMapping("/{key}/cancel")
-  public Map<String, String> cancel(@PathVariable String key) {
-    return Map.of("status", store.cancel(key));
+  public Map<String, String> cancel(@PathVariable String key) throws InterruptedException {
+    String status = store.cancel(key);
+    hangIfNoResponse();
+    return Map.of("status", status);
+  }
+
+  private void hangIfNoResponse() throws InterruptedException {
+    if (store.mode() == MockSettlementMode.NO_RESPONSE) {
+      Thread.sleep(props.hang());
+    }
   }
 }

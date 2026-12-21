@@ -38,10 +38,11 @@ If you ran an older version of this project, run `make clean` once before `make 
 | Happy path | `SETTLE` | `DONE`, reservation `CAPTURED` |
 | **A.** Settlement confirms a failure | `REJECT` | `REJECTED`, reservation `RELEASED` once |
 | **B.** Settlement worked, but the response was lost | `LOSE_RESPONSE` | `SETTLEMENT_UNKNOWN` with the money still `HELD`, then `DONE` after about 9s, once the saga asks settlement |
+| **B2.** Settlement worked, but never answers anything | `NO_RESPONSE` | `SETTLEMENT_UNKNOWN` with the money `HELD` and `attempts` growing, for as long as the mode is on. Set it to `SETTLE` and the next query takes it to `DONE` |
 | **C.** A message is delivered twice | tests only | No second reservation, settlement or release |
 | **D.** Same idempotency key twice | `SETTLE` | Repeat the same `POST`: `202`, then `200` with the same `workflowId` |
 
-Set the mode back to `SETTLE` after A and B. Several `LOSE_RESPONSE` payments in a row can open the [circuit breaker](docs/saga.md#retry-backoff-circuit-breaker), and B then takes longer.
+Set the mode back to `SETTLE` after A, B and B2. Several `LOSE_RESPONSE` payments in a row can open the [circuit breaker](docs/saga.md#retry-backoff-circuit-breaker), and B then takes longer.
 
 Swagger cannot redeliver a Kafka message (C) or send simultaneous requests (D). These tests do:
 
@@ -49,6 +50,7 @@ Swagger cannot redeliver a Kafka message (C) or send simultaneous requests (D). 
 |---|---|
 | A | `SagaEndToEndIT.settlementRejectionReleasesOnce` |
 | B | `SagaEndToEndIT.lostResponseParksThenReconcilesToDoneWithoutReleasing` |
+| B2 | `SagaEndToEndIT.settlementThatNeverAnswersKeepsFundsHeldUntilItIsBack` |
 | C | `BalanceIT.duplicateReserveHoldsFundsOnce`, `BalanceIT.duplicateReleaseCreditsOnceAndRepeatsTheAnswer`, `MockSettlementIT.repeatPostOnKnownKeyIsAccepted`, `SagaOrchestratorIT.duplicateSettledCapturesOnce` |
 | D | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga` |
 

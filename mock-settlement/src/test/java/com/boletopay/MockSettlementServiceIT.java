@@ -71,7 +71,7 @@ class MockSettlementServiceIT {
   @Test
   void swaggerShowsOnlyTheMode() {
     assertThat(http.getForObject("/v3/api-docs", String.class))
-        .contains("/mock-settlement/mode", "LOSE_RESPONSE")
+        .contains("/mock-settlement/mode", "LOSE_RESPONSE", "NO_RESPONSE")
         .doesNotContain("/mock-settlement/settlements");
     assertThat(http.getForEntity("/swagger-ui/index.html", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
   }

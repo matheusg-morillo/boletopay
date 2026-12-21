@@ -57,8 +57,9 @@ Three things are mocked: the settlement service, the beneficiário registry and 
 | `SETTLE` | Records K as `IN_FLIGHT`, answers `202`, resolves to `SETTLED` |
 | `REJECT` | Records K as `IN_FLIGHT`, answers `202`, resolves to `REJECTED` |
 | `LOSE_RESPONSE` | Records K and resolves to `SETTLED`, then sleeps past the client timeout before answering. By the first query `resolve-after` has passed, so the answer is `SETTLED` and the saga goes straight from `SETTLEMENT_UNKNOWN` to `DONE`. |
+| `NO_RESPONSE` | Records K and resolves to `SETTLED`, like `LOSE_RESPONSE`, but `query` and `cancel` also sleep past the client timeout. The saga stays in `SETTLEMENT_UNKNOWN` with the funds held until the mode changes. |
 
-The mode is read when K is first recorded. Changing it later does not change the outcome of K. The demo does not pass through the late-acceptance hop (`SETTLEMENT_UNKNOWN` to `SETTLEMENT_SENT`). `TransitionTableTest` and `ReconciliationIT.lateAcceptanceInUnknownMovesToSent` cover it.
+The outcome is read from the mode when K is first recorded. Changing the mode later does not change the outcome of K, only whether calls are answered. The demo does not pass through the late-acceptance hop (`SETTLEMENT_UNKNOWN` to `SETTLEMENT_SENT`). `TransitionTableTest` and `ReconciliationIT.lateAcceptanceInUnknownMovesToSent` cover it.
 
 **Assumptions.** The saga is correct against a settlement provider that meets these requirements. Each is a requirement a real provider would have to satisfy.
 

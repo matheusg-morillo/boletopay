@@ -30,7 +30,8 @@ public class MockSettlementModeController {
       + "until changed or until the service restarts (back to SETTLE). "
       + "SETTLE: accepted, then SETTLED. "
       + "REJECT: accepted, then REJECTED (confirmed failure, the reservation is released). "
-      + "LOSE_RESPONSE: processed and SETTLED, but the client times out before the answer.")
+      + "LOSE_RESPONSE: processed and SETTLED, but the client times out before the answer. "
+      + "NO_RESPONSE: processed and SETTLED, but every call times out, queries included, so the saga cannot find out.")
   public Map<String, MockSettlementMode> set(@RequestParam MockSettlementMode mode) {
     store.mode(mode);
     return get();

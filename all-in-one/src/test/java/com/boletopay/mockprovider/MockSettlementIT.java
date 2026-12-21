@@ -120,6 +120,20 @@ class MockSettlementIT extends IntegrationTest {
   }
 
   @Test
+  void noResponseModeCommitsButAnswersNothing() {
+    mockSettlement.mode(MockSettlementMode.NO_RESPONSE);
+    String k = key();
+    assertThatThrownBy(() -> settle(shortClient, k, 10_050)).isInstanceOf(ResourceAccessException.class);
+    assertThat(storedStatus(k)).isEqualTo("IN_FLIGHT");
+    clock.advance(Duration.ofSeconds(1));
+    assertThatThrownBy(() -> shortClient.get().uri("/settlements/{k}", k).retrieve().body(Map.class))
+        .isInstanceOf(ResourceAccessException.class);
+    assertThatThrownBy(() -> shortClient.post().uri("/settlements/{k}/cancel", k).retrieve().body(Map.class))
+        .isInstanceOf(ResourceAccessException.class);
+    assertThat(storedStatus(k)).isEqualTo("SETTLED");
+  }
+
+  @Test
   void inFlightWithoutOutcomeNeverResolves() {
     String k = key();
     jdbc.update("INSERT INTO mock_settlement (settlement_key, status, accepted_at, updated_at)"

@@ -44,7 +44,7 @@ public class MockSettlementStore {
   @Transactional
   public SettleOutcome settle(String key, long amountCents) {
     MockSettlementMode current = mode;
-    boolean hang = current == MockSettlementMode.LOSE_RESPONSE;
+    boolean hang = current == MockSettlementMode.LOSE_RESPONSE || current == MockSettlementMode.NO_RESPONSE;
     // Short-circuit only: a known key is accepted as is. The decisive write is
     // still INSERT ... ON CONFLICT.
     if (findStatus(key) == null) {
