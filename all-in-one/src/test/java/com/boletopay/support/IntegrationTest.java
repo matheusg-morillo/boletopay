@@ -3,6 +3,8 @@ package com.boletopay.support;
 import static org.awaitility.Awaitility.await;
 
 import com.boletopay.BoletoPayApplication;
+import com.boletopay.mockprovider.MockSettlementMode;
+import com.boletopay.mockprovider.MockSettlementStore;
 import com.boletopay.payment.application.port.in.ReconcileSettlementsUseCase;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
@@ -49,6 +51,9 @@ public abstract class IntegrationTest {
   protected FaultInjectingSettlementProvider faults;
 
   @Autowired
+  protected MockSettlementStore mockSettlement;
+
+  @Autowired
   protected FaultInjectingAccountDirectory accountFaults;
 
   @Autowired
@@ -73,6 +78,7 @@ public abstract class IntegrationTest {
   void resetSharedFaultState() {
     resilience.circuitBreaker().reset();
     faults.unreachable.set(false);
+    mockSettlement.mode(MockSettlementMode.SETTLE);
     accountFaults.unavailable.set(false);
     faults.queryGates.values().forEach(java.util.concurrent.CountDownLatch::countDown);
     faults.queryGates.clear();

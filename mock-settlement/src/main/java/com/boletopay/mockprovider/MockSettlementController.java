@@ -35,7 +35,7 @@ public class MockSettlementController {
       // committed) transaction.
       Thread.sleep(props.hang());
     }
-    return outcome.accepted() ? ResponseEntity.accepted().build() : ResponseEntity.status(503).build();
+    return ResponseEntity.accepted().build();
   }
 
   @GetMapping("/{key}")

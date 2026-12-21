@@ -86,7 +86,8 @@ class MockSettlementIT extends IntegrationTest {
 
     clock.advance(Duration.ofSeconds(1));
     assertThat(query(pending)).isEqualTo("SETTLED");
-    assertThat(post(client, pending, 10_066)).isEqualTo(202);
+    mockSettlement.mode(MockSettlementMode.REJECT);
+    assertThat(post(client, pending, 10_050)).isEqualTo(202);
     assertThat(storedStatus(pending)).isEqualTo("SETTLED");
 
     String cancelled = key();
@@ -97,42 +98,25 @@ class MockSettlementIT extends IntegrationTest {
   }
 
   @Test
-  void amount66ResolvesRejected() {
+  void rejectModeResolvesRejected() {
+    mockSettlement.mode(MockSettlementMode.REJECT);
     String k = key();
-    assertThat(post(client, k, 10_066)).isEqualTo(202);
+    assertThat(post(client, k, 10_050)).isEqualTo(202);
     assertThat(query(k)).isEqualTo("IN_FLIGHT");
     clock.advance(Duration.ofSeconds(1));
     assertThat(query(k)).isEqualTo("REJECTED");
   }
 
   @Test
-  void amount77AcceptsThenHangs() {
+  void loseResponseModeAcceptsThenHangs() {
+    mockSettlement.mode(MockSettlementMode.LOSE_RESPONSE);
     String k = key();
     long start = System.nanoTime();
-    assertThatThrownBy(() -> settle(shortClient, k, 10_077)).isInstanceOf(ResourceAccessException.class);
+    assertThatThrownBy(() -> settle(shortClient, k, 10_050)).isInstanceOf(ResourceAccessException.class);
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(250));
     assertThat(storedStatus(k)).isEqualTo("IN_FLIGHT");
     clock.advance(Duration.ofSeconds(1));
     assertThat(query(k)).isEqualTo("SETTLED");
-  }
-
-  @Test
-  void amount88RefusesUntilQueried() {
-    String k = key();
-    assertThat(post(client, k, 10_088)).isEqualTo(503);
-    assertThat(rows(k)).isZero();
-    assertThat(query(k)).isEqualTo("NEVER_SEEN");
-    assertThat(rows(k)).isZero();
-    assertThat(post(client, k, 10_088)).isEqualTo(202);
-    assertThat(rows(k)).isEqualTo(1);
-  }
-
-  @Test
-  void amount99RefusesTwiceThenAccepts() {
-    String k = key();
-    assertThat(post(client, k, 10_099)).isEqualTo(503);
-    assertThat(post(client, k, 10_099)).isEqualTo(503);
-    assertThat(post(client, k, 10_099)).isEqualTo(202);
   }
 
   @Test
@@ -172,8 +156,9 @@ class MockSettlementIT extends IntegrationTest {
 
   @Test
   void cancelOfRejectedKeyIsAlreadyRejected() {
+    mockSettlement.mode(MockSettlementMode.REJECT);
     String k = key();
-    settle(client, k, 10_066);
+    settle(client, k, 10_050);
     clock.advance(Duration.ofSeconds(1));
     assertThat(cancel(k)).isEqualTo("ALREADY_REJECTED");
   }
@@ -186,33 +171,20 @@ class MockSettlementIT extends IntegrationTest {
   }
 
   @Test
-  void amount88AfterCancelIsRejectedWithoutHang() {
-    String k = key();
-    cancel(k);
-    assertThat(post(shortClient, k, 10_088)).isEqualTo(202);
-  }
-
-  @Test
-  void amount66OnSettledKeyReturnsSettled() {
+  void rejectModeKeepsAnAlreadySettledKey() {
+    mockSettlement.mode(MockSettlementMode.REJECT);
     String k = key();
     jdbc.update("INSERT INTO mock_settlement (settlement_key, status, updated_at) VALUES (?, 'SETTLED', now())", k);
-    assertThat(post(client, k, 10_066)).isEqualTo(202);
+    assertThat(post(client, k, 10_050)).isEqualTo(202);
     assertThat(storedStatus(k)).isEqualTo("SETTLED");
   }
 
   @Test
-  void amount99AfterCancelIsRejectedImmediately() {
+  void loseResponseModeStillHangsWhenRowExists() {
+    mockSettlement.mode(MockSettlementMode.LOSE_RESPONSE);
     String k = key();
-    cancel(k);
-    assertThat(post(client, k, 10_099)).isEqualTo(202);
-    assertThat(query(k)).isEqualTo("REJECTED");
-  }
-
-  @Test
-  void amount77StillHangsWhenRowExists() {
-    String k = key();
-    assertThatThrownBy(() -> settle(shortClient, k, 10_077)).isInstanceOf(ResourceAccessException.class);
-    assertThatThrownBy(() -> settle(shortClient, k, 10_077)).isInstanceOf(ResourceAccessException.class);
+    assertThatThrownBy(() -> settle(shortClient, k, 10_050)).isInstanceOf(ResourceAccessException.class);
+    assertThatThrownBy(() -> settle(shortClient, k, 10_050)).isInstanceOf(ResourceAccessException.class);
     clock.advance(Duration.ofSeconds(1));
     assertThat(query(k)).isEqualTo("SETTLED");
   }

@@ -18,16 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class MockSettlementStore {
 
-  /**
-   * accepted false means "answer 503"; hang means "sleep after commit, before
-   * answering".
-   */
-  public record SettleOutcome(boolean accepted, boolean hang) {
+  /** hang means "sleep after commit, before answering". */
+  public record SettleOutcome(boolean hang) {
   }
 
   private final JdbcTemplate jdbc;
   private final Clock clock;
   private final MockSettlementProperties props;
+  private volatile MockSettlementMode mode = MockSettlementMode.SETTLE;
 
   public MockSettlementStore(JdbcTemplate jdbc, Clock clock, MockSettlementProperties props) {
     this.jdbc = jdbc;
@@ -35,32 +33,28 @@ public class MockSettlementStore {
     this.props = props;
   }
 
+  public MockSettlementMode mode() {
+    return mode;
+  }
+
+  public void mode(MockSettlementMode mode) {
+    this.mode = mode;
+  }
+
   @Transactional
   public SettleOutcome settle(String key, long amountCents) {
-    int magic = (int) (amountCents % 100);
+    MockSettlementMode current = mode;
+    boolean hang = current == MockSettlementMode.LOSE_RESPONSE;
     // Short-circuit only: a known key is accepted as is. The decisive write is
     // still INSERT ... ON CONFLICT.
-    if (findStatus(key) != null) {
-      return new SettleOutcome(true, magic == 77);
+    if (findStatus(key) == null) {
+      accept(key, current == MockSettlementMode.REJECT ? "REJECTED" : "SETTLED", amountCents);
     }
-    return switch (magic) {
-      case 66 -> accept(key, "REJECTED", amountCents, false);
-      case 77 -> accept(key, "SETTLED", amountCents, true);
-      case 88 -> isQueried(key)
-          ? accept(key, "SETTLED", amountCents, false)
-          : new SettleOutcome(false, false);
-      case 99 -> incrementSettleCalls(key) <= 2
-          ? new SettleOutcome(false, false)
-          : accept(key, "SETTLED", amountCents, false);
-      default -> accept(key, "SETTLED", amountCents, false);
-    };
+    return new SettleOutcome(hang);
   }
 
   @Transactional
   public String query(String key) {
-    jdbc.update("""
-        INSERT INTO mock_settlement_probe (settlement_key, queried) VALUES (?, true)
-        ON CONFLICT (settlement_key) DO UPDATE SET queried = true""", key);
     resolveIfDue(key);
     return jdbc.query("SELECT status FROM mock_settlement WHERE settlement_key = ?",
         (rs, i) -> rs.getString(1), key).stream().findFirst()
@@ -79,13 +73,12 @@ public class MockSettlementStore {
     };
   }
 
-  private SettleOutcome accept(String key, String outcome, long amountCents, boolean hang) {
+  private void accept(String key, String outcome, long amountCents) {
     OffsetDateTime now = OffsetDateTime.now(clock);
     jdbc.update("""
         INSERT INTO mock_settlement (settlement_key, status, outcome, accepted_at, amount_cents, updated_at)
         VALUES (?, 'IN_FLIGHT', ?, ?, ?, ?)
         ON CONFLICT (settlement_key) DO NOTHING""", key, outcome, now, amountCents, now);
-    return new SettleOutcome(true, hang);
   }
 
   private void resolveIfDue(String key) {
@@ -108,17 +101,5 @@ public class MockSettlementStore {
   private String findStatus(String key) {
     return jdbc.query("SELECT status FROM mock_settlement WHERE settlement_key = ?",
         (rs, i) -> rs.getString(1), key).stream().findFirst().orElse(null);
-  }
-
-  private boolean isQueried(String key) {
-    return Boolean.TRUE.equals(jdbc.query("SELECT queried FROM mock_settlement_probe WHERE settlement_key = ?",
-        (rs, i) -> rs.getBoolean(1), key).stream().findFirst().orElse(false));
-  }
-
-  private int incrementSettleCalls(String key) {
-    return jdbc.queryForObject("""
-        INSERT INTO mock_settlement_probe (settlement_key, settle_calls) VALUES (?, 1)
-        ON CONFLICT (settlement_key) DO UPDATE SET settle_calls = mock_settlement_probe.settle_calls + 1
-        RETURNING settle_calls""", Integer.class, key);
   }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.boletopay.balance.application.port.in.ReleaseReservationUseCase;
+import com.boletopay.mockprovider.MockSettlementMode;
 import com.boletopay.shared.messaging.SagaMessage;
 import com.boletopay.payment.domain.saga.Saga;
 import com.boletopay.payment.application.port.out.SagaRepository;
@@ -36,7 +37,6 @@ import org.springframework.web.client.RestClient;
 
 class ReconciliationIT extends IntegrationTest {
 
-  private static final long AMOUNT_77 = 15_077;
   private static final long AMOUNT_HAPPY = 15_000;
 
   @Autowired
@@ -134,9 +134,11 @@ class ReconciliationIT extends IntegrationTest {
     });
   }
 
-  private UUID parked77(String account) {
-    UUID id = post(DemoBoletos.PARK_150_77, account);
+  private UUID parkedResponseLost(String account) {
+    mockSettlement.mode(MockSettlementMode.LOSE_RESPONSE);
+    UUID id = post(DemoBoletos.HAPPY_150_00, account);
     awaitParked(id);
+    mockSettlement.mode(MockSettlementMode.SETTLE);
     // Parking hangs settle calls past the timeout, which can trip the breaker and
     // mask the mock from later calls.
     resilience.circuitBreaker().reset();
@@ -166,20 +168,20 @@ class ReconciliationIT extends IntegrationTest {
   }
 
   @Test
-  void parked77ReconcilesToDoneAndCaptures() {
+  void lostResponseReconcilesToDoneAndCaptures() {
     String acc = newAccount(100_000);
-    UUID id = parked77(acc);
+    UUID id = parkedResponseLost(acc);
 
     driveUntil(id, SagaState.DONE);
 
     awaitReservation(id, "CAPTURED");
-    assertThat(balanceOf(acc)).isEqualTo(100_000 - AMOUNT_77);
+    assertThat(balanceOf(acc)).isEqualTo(100_000 - AMOUNT_HAPPY);
   }
 
   @Test
   void queryRejectedMovesToRejectedAndReleases() {
     String acc = newAccount(100_000);
-    UUID id = parked77(acc);
+    UUID id = parkedResponseLost(acc);
     jdbc.update("UPDATE mock_settlement SET outcome = 'REJECTED' WHERE settlement_key = ?", key(id));
 
     driveUntil(id, SagaState.REJECTED);
@@ -191,7 +193,7 @@ class ReconciliationIT extends IntegrationTest {
 
   @Test
   void inFlightKeepsPollingWithFundsHeld() {
-    UUID id = parked77(newAccount(100_000));
+    UUID id = parkedResponseLost(newAccount(100_000));
     jdbc.update("UPDATE mock_settlement SET outcome = NULL WHERE settlement_key = ?", key(id));
     runUntilQueried(id);
     await().atMost(Duration.ofSeconds(30)).untilAsserted(
@@ -211,7 +213,7 @@ class ReconciliationIT extends IntegrationTest {
 
   @Test
   void inFlightPastDeadlineBacksOffWithFundsHeld() {
-    UUID id = parked77(newAccount(100_000));
+    UUID id = parkedResponseLost(newAccount(100_000));
     jdbc.update("UPDATE mock_settlement SET outcome = NULL WHERE settlement_key = ?", key(id));
     runUntilQueried(id);
     await().atMost(Duration.ofSeconds(30)).untilAsserted(
@@ -249,10 +251,9 @@ class ReconciliationIT extends IntegrationTest {
   }
 
   @Test
-  void amount88NeverSeenResendsSameKeyAndReachesDone() {
-    UUID id = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-    awaitParked(id);
-    resilience.circuitBreaker().reset();
+  void neverSeenResendsSameKeyAndReachesDone() {
+    UUID id = parkedNeverSeen(newAccount(100_000));
+    faults.unreachable.set(false);
     String keyBefore = saga(id).settlementKey();
 
     driveUntil(id, SagaState.DONE);
@@ -268,7 +269,7 @@ class ReconciliationIT extends IntegrationTest {
 
   @Test
   void resendSkippedWhileSettlePaymentStillUnsent() {
-    UUID id = parked77(newAccount(100_000));
+    UUID id = parkedResponseLost(newAccount(100_000));
     poller.pause();
     try {
       orchestrator.apply(id, Trigger.SETTLEMENT_NOT_SEEN);
@@ -284,6 +285,8 @@ class ReconciliationIT extends IntegrationTest {
     } finally {
       poller.resume();
     }
+    // The mock's mode is shared: a SettlePayment left pending would reach it during another test.
+    driveUntil(id, SagaState.DONE);
   }
 
   @Test
@@ -355,12 +358,17 @@ class ReconciliationIT extends IntegrationTest {
         Integer.class, id)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_settlement WHERE settlement_key = ?",
         Integer.class, key(id))).isZero();
+
+    // The mock's mode is shared: a SettlePayment left pending would reach it during another test.
+    poller.resume();
+    driveUntil(id, SagaState.DONE);
   }
 
   @Test
   void doubleCompensationDoesNotDoubleCredit() {
     String acc = newAccount(100_000);
-    UUID id = post(DemoBoletos.REJECT_150_66, acc);
+    mockSettlement.mode(MockSettlementMode.REJECT);
+    UUID id = post(DemoBoletos.HAPPY_150_00, acc);
     driveUntil(id, SagaState.REJECTED);
     awaitReservation(id, "RELEASED");
 
@@ -373,7 +381,7 @@ class ReconciliationIT extends IntegrationTest {
 
   @Test
   void concurrentRunsClaimDisjointSagas() throws Exception {
-    List<UUID> ids = IntStream.range(0, 5).mapToObj(i -> parked77(newAccount(100_000))).toList();
+    List<UUID> ids = IntStream.range(0, 5).mapToObj(i -> parkedResponseLost(newAccount(100_000))).toList();
     // Leftover parked sagas from other tests can fill a batch, so each thread loops
     // until all five were queried.
     // Neither thread moves the clock, so a saga can only be queried twice if both
@@ -426,10 +434,8 @@ class ReconciliationIT extends IntegrationTest {
     assertThat(Instant.parse(s.get("deadline").asText())).isEqualTo(saga(parked).deadlineAt());
 
     faults.unreachable.set(false);
-    UUID resent = post(DemoBoletos.RESEND_150_88, newAccount(100_000));
-    awaitParked(resent);
     resilience.circuitBreaker().reset();
-    driveUntil(resent, SagaState.DONE);
-    assertThat(status(resent).get("resendCount").asInt()).isEqualTo(1);
+    driveUntil(parked, SagaState.DONE);
+    assertThat(status(parked).get("resendCount").asInt()).isEqualTo(1);
   }
 }

@@ -16,3 +16,7 @@ payment:
 
 settlement:
   base-url: http://localhost:${server.port:8080}/mock-settlement
+
+# The mock's mode endpoint is documented by its own service, not next to the payment API.
+springdoc:
+  paths-to-exclude: /mock-settlement/**

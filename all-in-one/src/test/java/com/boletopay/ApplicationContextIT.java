@@ -33,7 +33,7 @@ class ApplicationContextIT extends IntegrationTest {
   void appliesEveryModuleMigrationInOrder() {
     assertThat(jdbc.queryForList(
         "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
-        .containsExactly("1", "100", "200", "400");
+        .containsExactly("1", "100", "200", "400", "401");
   }
 
   /**

@@ -30,13 +30,14 @@ Compose uses healthchecks with `depends_on: service_healthy`, so each service st
 | `payment` | 8080 | Public API and Swagger UI |
 | `balance` | 8081 | Accounts and reservations (Kafka consumer, internal HTTP API) |
 | `settlement` | 8082 | Settlement participant (Kafka consumer) |
-| `mock-settlement` | 8083 | Fake external settlement provider |
+| `mock-settlement` | 8083 | Fake external settlement provider, with a Swagger UI to choose its behaviour |
 
 Each service module defaults to the port above (`server.port: ${SERVER_PORT:...}`), so the four `*ServiceApplication` classes can run side by side from an IDE. In compose every container sets `SERVER_PORT=8080` and the host port maps to it.
 
 | URL | What |
 |---|---|
 | http://localhost:8080/swagger-ui/index.html | Swagger UI (`/swagger-ui.html` redirects there) |
+| http://localhost:8083/swagger-ui/index.html | Swagger UI of the mock: choose how settlement behaves |
 | http://localhost:8080/api/v1/boletos?code=... | Inquiry |
 | http://localhost:8080/actuator/health | Health (every service has its own, on its own port) |
 
@@ -53,34 +54,39 @@ Postgres is published on `localhost:5432` (user and password `boletopay`) and Ka
 
 Paying the R$ 150.00 demo boleto from `ACC-002` produces `REJECTED` with reason `INSUFFICIENT_FUNDS`.
 
-**Demo through Swagger UI.** Open http://localhost:8080/swagger-ui/index.html and use "Try it out". Each payment is a `POST /api/v1/payments` with a new `Idempotency-Key` and `payerAccountId` `ACC-001`, followed by `GET /api/v1/payments/status` with the returned `workflowId`. The codes are in section 3.
+**Demo through Swagger UI.** Two pages: the payment API on http://localhost:8080/swagger-ui/index.html and the settlement mock on http://localhost:8083/swagger-ui/index.html. `PUT /mock-settlement/mode` on the mock chooses what settlement does with every payment from then on, until it is changed or the mock restarts (back to `SETTLE`).
 
-1. Inquiry of the happy-path boleto.
-2. Payment that reaches `DONE`.
-3. Payment of the `.66` boleto: `REJECTED`.
-4. Payment of the `.77` boleto: settlement records the request, then the `POST` hangs past the client timeout. The saga parks in `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`). The first query finds the payment `SETTLED` and the saga goes straight to `DONE`. On a fresh stack this took about 9 seconds from the payment request.
-5. Payment of the `.88` boleto: settlement refuses the `POST` without recording it, so the saga parks. The scheduler queries settlement (`NEVER_SEEN`), resends the same settlement key and settlement accepts it. The final status shows `resendCount` of at least 1 and `SETTLEMENT_OUTCOME_UNKNOWN` in the history. In this order the circuit breaker is usually open by the time the first query goes out (see section 5, "Retry, backoff, circuit breaker"), so the query is refused, the saga backs off 10s and the whole step took about 25 seconds in the run recorded here. With a closed breaker it is a few seconds. A resend that runs while the breaker is still open fails fast and is tried again, so the resend count can be 2.
-6. Replay of step 2 with the same `Idempotency-Key`: same `workflowId`, no second saga.
+Each payment is a `POST /api/v1/payments` with a new `Idempotency-Key` and the body below, followed by `GET /api/v1/payments/status` with the returned `workflowId`.
+
+```json
+{ "code": "34190000090000000000000000000000931380000015000", "payerAccountId": "ACC-001" }
+```
+
+| Scenario | Steps | What to see | Automated by |
+|---|---|---|---|
+| Happy path | mode `SETTLE`, pay | `DONE`, reservation `CAPTURED` | `SagaEndToEndIT.happyPathReachesDoneAndCaptures` |
+| A. Balance reserved, settlement confirms a failure | mode `REJECT`, pay | `REJECTED` with reason `SETTLEMENT_REJECTED`, reservation `RELEASED` | `SagaEndToEndIT.settlementRejectionReleasesOnce`, `BalanceIT.duplicateReleaseCreditsOnceAndRepeatsTheAnswer` |
+| B. Settlement processed, response lost | mode `LOSE_RESPONSE`, pay | `SETTLEMENT_UNKNOWN` with the reservation `HELD`, then the scheduler queries settlement, finds `SETTLED` and the saga goes to `DONE` | `SagaEndToEndIT.lostResponseParksThenReconcilesToDoneWithoutReleasing` |
+| C. Message delivered again after processing | not reachable from Swagger | no second reservation, settlement or compensation | `BalanceIT` (`duplicateReserveHoldsFundsOnce`, `duplicateReleaseCreditsOnceAndRepeatsTheAnswer`), `MockSettlementIT.repeatPostOnKnownKeyIsAccepted`, `SagaOrchestratorIT.duplicateSettledCapturesOnce` |
+| D. Simultaneous requests with the same key | Swagger sends one request at a time, so it only shows the replay: send the same `POST` twice with the same `Idempotency-Key` | first `202`, then `200` with the same `workflowId` | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga` |
+
+Set the mode back to `SETTLE` after A and B. In B, several `LOSE_RESPONSE` payments in a row can open the circuit breaker (section 5, "Retry, backoff, circuit breaker"), and the saga then takes longer to reach `DONE`.
 
 **Tests.** `./mvnw verify` from the root runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe) of every module. The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. See section 10 for the per-module split.
 
 
 ## 3. Demo boletos
 
-Failure paths are invisible unless they can be triggered on demand. The **amount in centavos**, genuinely parsed from the barcode, selects the behaviour of the mock settlement service. The barcode stays fully valid and its check digits still pass. The magic value is read only by the mock settlement service (`MockSettlementStore`); no production path branches on it.
+The boleto does not choose the outcome of the settlement: the mode of the mock does (section 2), so the same boleto serves every scenario.
 
 These boletos are demo data generated for this project (bank 341, due 2030-12-31, see section 8 for the real-sample fixtures used to verify the validator). The `payerAccountId` is `ACC-001` below.
 
-| Name | Code | Amount | Mock behaviour | Expected final state |
-|---|---|---|---|---|
-| `HAPPY_150_00` | `34190000090000000000000000000000931380000015000` | R$ 150.00 | Accepted (`202`), resolves `SETTLED` after `mock-settlement.resolve-after` (2s) | `DONE`, reservation `CAPTURED` |
-| `REJECT_150_66` | `34190000090000000000000000000000131380000015066` | R$ 150.66 | Accepted, resolves `REJECTED` (business rejection, `.66`) | `REJECTED` (`SETTLEMENT_REJECTED`), reservation `RELEASED` |
-| `PARK_150_77` | `34190000090000000000000000000000431380000015077` | R$ 150.77 | Records the request, then the `POST` hangs past the client timeout (`.77`) | `SETTLEMENT_UNKNOWN`, then `DONE` by the first query (about 9 s) |
-| `RESEND_150_88` | `34190000090000000000000000000000831380000015088` | R$ 150.88 | Every `POST` for K is refused with `503` and not recorded, until a query for K has been made. After that, the `POST` is accepted (`.88`) | `SETTLEMENT_UNKNOWN`, query answers `NEVER_SEEN`, resend with the same key, `DONE` |
-| `RETRY_150_99` | `34190000090000000000000000000000131380000015099` | R$ 150.99 | Two `503`s, then accepted (`.99`) | With a closed circuit breaker, `DONE` after retry with backoff, no parking. If the breaker is open, the `POST` is refused, the saga parks, the query answers `NEVER_SEEN` and the saga resends to `DONE`. |
-| `ARRECADACAO_89_90` | `886700000005899000000005000000000000000000000000` | R$ 89.90 | Accepted, resolves `SETTLED` (cents `.90`) | `DONE`. Inquiry returns `dueDate.source = NOT_AVAILABLE` |
+| Name | Code | Amount | Notes |
+|---|---|---|---|
+| `HAPPY_150_00` | `34190000090000000000000000000000931380000015000` | R$ 150.00 | Bank título |
+| `ARRECADACAO_89_90` | `886700000005899000000005000000000000000000000000` | R$ 89.90 | Arrecadação. Inquiry returns `dueDate.source = NOT_AVAILABLE` |
 
-Insufficient funds is triggered by amount against the seeded balance (any of the boletos above from `ACC-002`).
+Insufficient funds is triggered by amount against the seeded balance (`HAPPY_150_00` from `ACC-002`).
 
 **Inquiry**
 
@@ -107,7 +113,7 @@ The `code` parameter accepts the 44-digit barcode or the 47/48-digit linha digit
 curl -s -X POST http://localhost:8080/api/v1/payments \
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
-  -d '{"code":"34190000090000000000000000000000431380000015077","payerAccountId":"ACC-001"}'
+  -d '{"code":"34190000090000000000000000000000931380000015000","payerAccountId":"ACC-001"}'
 ```
 
 ```json
@@ -124,7 +130,7 @@ curl -s "http://localhost:8080/api/v1/payments/status?workflowId=d13dd786-a0d0-4
 
 The response has these fields: `workflowId`, `status` (saga state), `step` (the last trigger applied), `reason` (set on `REJECTED`), `reservation` (`HELD`, `CAPTURED`, `RELEASED`, `null`, or `UNKNOWN` when balance is unreachable), `attempts` (inconclusive follow-up attempts, such as an unreachable settlement), `resendCount`, `deadline` (the give-up deadline) and `history` (each transition with `from`, `to`, `trigger` and `at`). `RESERVED_BALANCE` is a state the saga rests in until settlement accepts the request, so it shows in `history` and in `status` for a moment on every payment.
 
-Poll the status of the `.77` payment every second to watch it sit in `RESERVED_BALANCE`, then go to `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`) when the participant gives up on the `POST`, then to `DONE` when the first query finds it `SETTLED`. A default payment goes `RESERVED_BALANCE`, `SETTLEMENT_SENT`, `DONE`.
+Poll the status of a `LOSE_RESPONSE` payment every second to watch it sit in `RESERVED_BALANCE`, then go to `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`) when the participant gives up on the `POST`, then to `DONE` when the first query finds it `SETTLED`. A default payment goes `RESERVED_BALANCE`, `SETTLEMENT_SENT`, `DONE`.
 
 
 ## 4. Architecture
@@ -659,7 +665,7 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Settlement call timeout | 2s | Fails fast enough to watch |
 | Retry attempts | 3 | Visible in logs without tedium |
 | Backoff | 500ms, x2, 20% jitter | Park reached in about 7.5s |
-| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | The polling `GET`s count too, so how many successes sit in the window when a `.77` or `.88` fails depends on timing. Failed calls from one of those payments can open the breaker, and the next query is then refused and backs off. This is why the `.88` payment is slower when it follows the `.77` one (section 2). |
+| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | The polling `GET`s count too, so how many successes sit in the window when a call fails depends on timing. Consecutive `LOSE_RESPONSE` payments can open the breaker, and the next query is then refused and backs off. |
 | Circuit open duration | 10s | Long enough to observe, short enough to recover |
 | Accept timeout (`saga.accept-timeout`) | 30s | Well past the retry budget, so the scheduler does not race a live `POST` |
 | Poll interval (`saga.poll-interval`) | 2s | Matches the mock's `resolve-after`, so a default payment is settled by the second or third poll |
@@ -668,7 +674,7 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Scheduler lease (`reconciliation.lease`) | 30s | A lost reply re-claims the saga after the lease |
 | Settlement window (give-up deadline) | 30 min | Long enough for any transient outage. Exercised in tests with an injected `Clock`. |
 
-All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `saga.accept-timeout`, `saga.poll-interval`, `saga.step-timeout`, `saga.settlement-window`, `reconciliation.interval`, `reconciliation.lease`, `reconciliation.batch` and, for the mock, `mock-settlement.resolve-after` (2s) and `mock-settlement.hang` (5s). The backoff multiplier (2) and jitter (20%) are fixed in code. The `.77` sequence parks after about 7.5s and is resolved by the first query.
+All of them are externalised to configuration: `outbox.poll-interval`, `settlement.timeout`, `settlement.retry.*`, `settlement.circuit-breaker.*` (window type and size, failure rate threshold, minimum calls, open duration), `saga.accept-timeout`, `saga.poll-interval`, `saga.step-timeout`, `saga.settlement-window`, `reconciliation.interval`, `reconciliation.lease`, `reconciliation.batch` and, for the mock, `mock-settlement.resolve-after` (2s) and `mock-settlement.hang` (5s). The backoff multiplier (2) and jitter (20%) are fixed in code. A `LOSE_RESPONSE` payment parks after about 7.5s and is resolved by the first query.
 
 ### Settlement scheduler
 
@@ -893,7 +899,7 @@ sequenceDiagram
 #### Timeout, park, query finds `SETTLED`
 
 
-**The scenario this design exists for.** Amount ending in `.77`. Settlement records
+**The scenario this design exists for.** Mock mode `LOSE_RESPONSE`. Settlement records
 the request, then the `POST` hangs past the client timeout.
 
 ```mermaid
@@ -953,7 +959,7 @@ with a release. Had it returned `IN_FLIGHT`, the saga would have moved to
 #### `NEVER_SEEN` before the deadline: resend
 
 
-Amount ending in `.88`, or a saga whose settlement acceptance never arrived.
+The request never reached settlement, for example because the provider was down.
 
 ```mermaid
 sequenceDiagram
@@ -1099,7 +1105,7 @@ The brief asks for this boundary to be surfaced, so it is stated here as a contr
 |---|---|---|
 | **Beneficiário** (name/document) | Not encoded in the barcode. Requires a bank registry (CIP/SPB) lookup. | Deterministic pseudo-data derived from the bank code, so repeated calls are stable |
 | **Payer balance** | No real account exists | DB account and reservation tables seeded at startup |
-| **Settlement outcome** | No real settlement network | Mock settlement service (`MockSettlementController` and `MockSettlementStore`) driven by magic values (section 3) |
+| **Settlement outcome** | No real settlement network | Mock settlement service (`MockSettlementController` and `MockSettlementStore`) driven by its mode (section 2) |
 
 ### Deliberately absent
 
@@ -1120,31 +1126,27 @@ Three things are mocked: the settlement service, the beneficiário registry and 
 
 ### Settlement service
 
-**Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service, the `mock-settlement` module (port 8083 in compose), mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in its own Postgres database `mocksettlement` (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins. A `POST` stores the request as `IN_FLIGHT` together with the outcome it will resolve to. A `GET` or a cancel first resolves a row once `mock-settlement.resolve-after` (2s) has passed since acceptance.
+**Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service, the `mock-settlement` module (port 8083 in compose), mounted at `/mock-settlement` so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in its own Postgres database `mocksettlement` (table `mock_settlement`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins. A `POST` stores the request as `IN_FLIGHT` together with the outcome it will resolve to. A `GET` or a cancel first resolves a row once `mock-settlement.resolve-after` (2s) has passed since acceptance.
 
 **Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The provider adapter (`HttpSettlementProvider`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 4xx or 5xx, a `POST` that does not answer `202`, or a query or cancel body that does not decode or has no `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. The client treats any answer to `POST /settlements/{key}` other than `202`, including other 2xx, as unavailable, so it is retried, counts against the circuit breaker, and the saga falls back to a query. The `POST` never carries an outcome. A rejection is a business answer that arrives later, as `REJECTED` from a query, and is never retried.
 
 | Operation | Request | Response | Meaning |
 |---|---|---|---|
-| `settle` | `POST /mock-settlement/settlements/{key}` with `{"amountCents": 15077}` | `202` with no body, or `503` with no body | I have your request, the outcome is read later. A repeated `POST` for a key settlement already holds, pending, resolved or cancelled, is idempotent and answers `202` again. |
+| `settle` | `POST /mock-settlement/settlements/{key}` with `{"amountCents": 15000}` | `202` with no body | I have your request, the outcome is read later. A repeated `POST` for a key settlement already holds, pending, resolved or cancelled, is idempotent and answers `202` again. |
 | `query` | `GET /mock-settlement/settlements/{key}` | `200 {"status": ...}` with `SETTLED`, `REJECTED`, `IN_FLIGHT` or `NEVER_SEEN` | What does settlement know about this key right now. `IN_FLIGHT` until `resolve-after` has passed since acceptance, then the final status. A cancelled key is reported as `REJECTED`. |
 | `cancel` | `POST /mock-settlement/settlements/{key}/cancel` | `200 {"status": ...}` with `CANCELLED`, `ALREADY_SETTLED`, `ALREADY_REJECTED` or `IN_FLIGHT` | Never execute this key from now on, unless it was already handled. |
 
-`IN_FLIGHT` is what a query answers during the `resolve-after` window, and the saga handles it: polled again in `SETTLEMENT_SENT`, `SETTLEMENT_ACCEPTED` in `SETTLEMENT_UNKNOWN`. The repeated-`POST` rule is what makes every resend safe: Retry re-posting after a timeout (`.77`), the resend after `NEVER_SEEN` (`.88`) and the resend caused by a stale `NEVER_SEEN` reply all end in `SettlementAccepted`. The tests hold a row in `IN_FLIGHT` with no outcome to cover the case where it never resolves.
+`IN_FLIGHT` is what a query answers during the `resolve-after` window, and the saga handles it: polled again in `SETTLEMENT_SENT`, `SETTLEMENT_ACCEPTED` in `SETTLEMENT_UNKNOWN`. The repeated-`POST` rule is what makes every resend safe: Retry re-posting after a timeout, the resend after `NEVER_SEEN` and the resend caused by a stale `NEVER_SEEN` reply all end in `SettlementAccepted`. The tests hold a row in `IN_FLIGHT` with no outcome to cover the case where it never resolves.
 
-The `query` call also records that the key was queried, which is what unlocks the `.88` scenario.
+**Modes.** `PUT /mock-settlement/mode?mode=...` is a demo control, not part of the contract above, and the only endpoint of the mock shown in its Swagger UI. The mode is global, kept in memory and starts as `SETTLE`. The mock hang is 5s by default (`mock-settlement.hang`), longer than the 2s client timeout.
 
-**Magic values** (cents of the amount, read only by the mock). The mock hang is 5s by default (`mock-settlement.hang`), longer than the 2s client timeout. Every accepted request resolves after `mock-settlement.resolve-after`, 2s by default.
-
-| Amount ends with | `settle(K)` behaviour in the mock |
+| Mode | `settle(K)` behaviour in the mock |
 |---|---|
-| anything else | Records K as `IN_FLIGHT`, answers `202`, resolves to `SETTLED` |
-| `.66` | Records K as `IN_FLIGHT`, answers `202`, resolves to `REJECTED` |
-| `.77` | Records K and resolves to `SETTLED`, then sleeps past the client timeout before answering. The client sees a timeout while the request was accepted. By the first query `resolve-after` has passed, so the answer is `SETTLED` and the saga goes straight from `SETTLEMENT_UNKNOWN` to `DONE`. |
-| `.88` | Until a query for K has been made: answers `503` at once, without recording K. After that, accepts normally. |
-| `.99` | Answers `503` on the first two calls for K, then accepts normally. |
+| `SETTLE` | Records K as `IN_FLIGHT`, answers `202`, resolves to `SETTLED` |
+| `REJECT` | Records K as `IN_FLIGHT`, answers `202`, resolves to `REJECTED` |
+| `LOSE_RESPONSE` | Records K and resolves to `SETTLED`, then sleeps past the client timeout before answering. By the first query `resolve-after` has passed, so the answer is `SETTLED` and the saga goes straight from `SETTLEMENT_UNKNOWN` to `DONE`. |
 
-The `.77` demo does not pass through the late-acceptance hop (`SETTLEMENT_UNKNOWN` to `SETTLEMENT_SENT`). `TransitionTableTest` and `ReconciliationIT.lateAcceptanceInUnknownMovesToSent` cover it.
+The mode is read when K is first recorded. Changing it later does not change the outcome of K. The demo does not pass through the late-acceptance hop (`SETTLEMENT_UNKNOWN` to `SETTLEMENT_SENT`). `TransitionTableTest` and `ReconciliationIT.lateAcceptanceInUnknownMovesToSent` cover it.
 
 **Assumptions.** The saga is correct against a settlement provider that meets these requirements. Each is a requirement a real provider would have to satisfy.
 
@@ -1297,7 +1299,7 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thr
 | `balance` | none | `BalanceServiceIT` |
 | `settlement` | 26 | `SettlementServiceIT` |
 | `mock-settlement` | none | `MockSettlementServiceIT` |
-| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 125 |
+| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 120 |
 
 Each `*ServiceIT` proves that the service starts alone, is healthy and applies exactly its own migrations. Behaviour is tested in `all-in-one`, where all four contexts share one JVM, one Spring context, one database and one broker (each test creates its own account). The test classes named below live there unless they are in a unit test list above. `./mvnw verify` from the root runs everything, and `./mvnw -pl all-in-one -am test -Dtest=ReadmeTest -Dsurefire.failIfNoSpecifiedTests=false` runs only the README checks.
 
@@ -1316,12 +1318,12 @@ Each `*ServiceIT` proves that the service starts alone, is healthy and applies e
 |---|---|---|
 | 1 | Valid and invalid barcodes, both families, including DV off by one | `BoletoParserTest` (`realBankTitulosParseToSourceValues`, `realArrecadacaoMod10AndMod11Parse`, `rejectsEachFieldDvOffByOne`, `rejectsGeneralDvOffByOne`, `rejectsEachArrecadacaoBlockDvOffByOne`, `rejectsArrecadacaoGeneralDvOffByOne`), `CheckDigitsTest`, `DueDatesTest`, `BoletoControllerTest`, `PaymentApiIT.invalidBoletoReturns422WithReason` |
 | 2 | Every legal transition, and rejection of every illegal one | `TransitionTableTest` (`legalTransition`, `everyOtherPairIsIllegal`, `terminalStatesAbsorbEverything`), `SagaFlowToSettlementIT.lateEventOnTerminalSagaIsNoOp` |
-| 3 | Compensation fires on rejection and does not fire on timeout | `SagaEndToEndIT.amount66RejectsAndReleases`, `SagaEndToEndIT.amount77ParksThenReconcilesToDoneWithoutReleasing`, `TransitionTableTest.timeoutNeverCompensates`, `SettlePaymentServiceTest.timeoutsRetryThreeTimesThenReportUnknown` |
+| 3 | Compensation fires on rejection and does not fire on timeout | `SagaEndToEndIT.settlementRejectionReleasesOnce`, `SagaEndToEndIT.lostResponseParksThenReconcilesToDoneWithoutReleasing`, `TransitionTableTest.timeoutNeverCompensates`, `SettlePaymentServiceTest.timeoutsRetryThreeTimesThenReportUnknown` |
 | 4 | Concurrent duplicate idempotency keys give one saga | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga`, `replaySameKeySameBodyReturns200SameWorkflow`, `replaySameKeyDifferentBodyReturns409` |
-| 5 | Parked saga reconciles to `DONE`, to `REJECTED`, and moves to `SETTLEMENT_SENT` on `IN_FLIGHT`. An unaccepted `SettlePayment` times out to `SETTLEMENT_UNKNOWN` | `ReconciliationIT` (`parked77ReconcilesToDoneAndCaptures`, `queryRejectedMovesToRejectedAndReleases`, `lateAcceptanceInUnknownMovesToSent`, `missingAcceptanceTimesOutToUnknown`), `SagaOrchestratorIT` (`inFlightInUnknownMovesToSent`, `followUpTimesOutReservedBalance`) |
+| 5 | Parked saga reconciles to `DONE`, to `REJECTED`, and moves to `SETTLEMENT_SENT` on `IN_FLIGHT`. An unaccepted `SettlePayment` times out to `SETTLEMENT_UNKNOWN` | `ReconciliationIT` (`lostResponseReconcilesToDoneAndCaptures`, `queryRejectedMovesToRejectedAndReleases`, `lateAcceptanceInUnknownMovesToSent`, `missingAcceptanceTimesOutToUnknown`), `SagaOrchestratorIT` (`inFlightInUnknownMovesToSent`, `followUpTimesOutReservedBalance`) |
 | 6 | Double compensation does not double-credit | `BalanceIT` (`duplicateReleaseCreditsOnceAndRepeatsTheAnswer`, `duplicateCaptureRepeatsTheAnswer`, `capturedReservationCannotBeReleased`, `releasedReservationCannotBeCaptured`), `ReconciliationIT.doubleCompensationDoesNotDoubleCredit` |
-| 7 | Duplicate `ReserveBalance` and `SettlePayment` hold funds and settle once | `BalanceIT.duplicateReserveHoldsFundsOnce`, `MockSettlementIT` (`repeatPostOnKnownKeyIsAccepted`, `amount66OnSettledKeyReturnsSettled`) |
-| 8 | `NEVER_SEEN` before the deadline resends with the same key and reaches `DONE`. A late copy of the original request settles nothing twice | `ReconciliationIT` (`amount88NeverSeenResendsSameKeyAndReachesDone`, `resendSkippedWhileSettlePaymentStillUnsent`), `MockSettlementIT` (`amount88RefusesUntilQueried`, `repeatPostOnKnownKeyIsAccepted`) |
+| 7 | Duplicate `ReserveBalance` and `SettlePayment` hold funds and settle once | `BalanceIT.duplicateReserveHoldsFundsOnce`, `MockSettlementIT` (`repeatPostOnKnownKeyIsAccepted`, `rejectModeKeepsAnAlreadySettledKey`) |
+| 8 | `NEVER_SEEN` before the deadline resends with the same key and reaches `DONE`. A late copy of the original request settles nothing twice | `ReconciliationIT` (`neverSeenResendsSameKeyAndReachesDone`, `resendSkippedWhileSettlePaymentStillUnsent`), `MockSettlementIT` (`repeatPostOnKnownKeyIsAccepted`) |
 | 9 | Past the deadline, `NEVER_SEEN`, `cancel`, `REJECTED` with release, and a delayed `settle(K)` cannot pay because K stays cancelled | `ReconciliationIT` (`pastDeadlineNeverSeenCancelsAndReleases`, `delayedSettleAfterCancelIsRejectedAndSagaStaysRejected`), `MockSettlementIT.cancelOfUnknownKeyFencesLaterSettle` |
 | 10 | Past the deadline with settlement unreachable, the saga stays parked and funds stay held | `ReconciliationIT.pastDeadlineUnreachableStaysParkedWithFundsHeld` |
 | 11 | A lost `ValidateBarcode`/`ReserveBalance` or its reply is resent after the step timeout, and funds are held once | `EarlyStepRecoveryIT` |
@@ -1331,16 +1333,16 @@ Each `*ServiceIT` proves that the service starts alone, is healthy and applies e
 
 | Layer | Covered by |
 |---|---|
-| End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `amount66RejectsAndReleases`, `amount77ParksThenReconcilesToDoneWithoutReleasing`, `amount99RetriesAndReachesDone`), `SagaFlowToSettlementIT` |
+| End-to-end saga over real Kafka and Postgres | `SagaEndToEndIT` (`happyPathReachesDoneAndCaptures`, `settlementRejectionReleasesOnce`, `lostResponseParksThenReconcilesToDoneWithoutReleasing`), `SagaFlowToSettlementIT` |
 | Outbox failure: broker down then up, rows in order, none lost | `OutboxDispatcherIT` (`brokerOutageThenRecoveryLosesNothing`, `rowsOfOneSagaArePublishedInOrder`, `failedHeadRowBlocksOnlyItsOwnSaga`, `rowBecomesFailedAfterMaxAttempts`, `retriableFailurePastMaxAttemptsStaysPending`, `rolledBackTransactionPublishesNothing`), `OutboxDispatcherTest` |
 | Retry and circuit breaker | `SettlePaymentServiceTest` (`transientFailureThenAcceptPublishesAccepted`, `openCircuitReportsUnknownWithoutCalling`), `SettlementFollowUpServiceTest` (`queryUnavailablePublishesUnreachable`, `cancelUnavailablePublishesUnreachable`) |
-| Mock settlement contract and magic values | `MockSettlementIT` |
+| Mock settlement contract and modes | `MockSettlementIT` |
 | Dead-letter topic | `SagaFlowToSettlementIT.undecodableMessageGoesToDlq`, `MessageCodecTest`, `KafkaConfigTest` (transient database failures retry without a time limit) |
 | Reservation lifecycle, insufficient funds | `BalanceIT`, `BalanceCommandListenerIT` (`reservesOnlyOnTheReserveCommand`, `reservesExactlyOnceOnTheHappyPath`), `SagaFlowToSettlementIT.insufficientFundsRejectsWithoutReservation` |
 | Status endpoint: history, deadline, attempts, resend count | `PaymentApiIT.statusShowsHistoryAndDeadline`, `ReconciliationIT.statusShowsAttemptsResendCountAndDeadline` |
 | No PII in logs | `MaskingTest`, `SagaEndToEndIT.logsNeverContainTheFullBarcode`, `BoletoControllerTest.responseNeverExposesFullBarcode` |
-| OpenAPI | `OpenApiIT.documentsTheThreeEndpoints` |
-| Demo boletos parse to their magic amounts | `DemoBoletosTest` |
+| OpenAPI | `OpenApiIT.documentsTheThreeEndpoints`, `MockSettlementServiceIT.swaggerShowsOnlyTheMode` |
+| Demo boletos parse to their amounts | `DemoBoletosTest` |
 | Context starts against real Postgres and Kafka | `ApplicationContextIT` (all four contexts together), `*ServiceIT` (each service alone) |
 
 The give-up deadline (30 minutes) is not reachable in a live demo, so cases 9 and 10 move the injected clock.

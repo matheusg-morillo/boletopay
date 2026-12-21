@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,6 +49,30 @@ class MockSettlementServiceIT {
 
     assertThat(jdbc.queryForList(
         "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
-        .containsExactly("400");
+        .containsExactly("400", "401");
+  }
+
+  @Test
+  void modeIsChangedThroughTheApi() {
+    assertThat(http.getForObject("/mock-settlement/mode", String.class)).isEqualTo("{\"mode\":\"SETTLE\"}");
+    try {
+      http.put("/mock-settlement/mode?mode=REJECT", null);
+      assertThat(http.getForObject("/mock-settlement/mode", String.class)).isEqualTo("{\"mode\":\"REJECT\"}");
+
+      ResponseEntity<String> unknown = http.exchange("/mock-settlement/mode?mode=NOPE", HttpMethod.PUT, null,
+          String.class);
+      assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(http.getForObject("/mock-settlement/mode", String.class)).isEqualTo("{\"mode\":\"REJECT\"}");
+    } finally {
+      http.put("/mock-settlement/mode?mode=SETTLE", null);
+    }
+  }
+
+  @Test
+  void swaggerShowsOnlyTheMode() {
+    assertThat(http.getForObject("/v3/api-docs", String.class))
+        .contains("/mock-settlement/mode", "LOSE_RESPONSE")
+        .doesNotContain("/mock-settlement/settlements");
+    assertThat(http.getForEntity("/swagger-ui/index.html", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
   }
 }

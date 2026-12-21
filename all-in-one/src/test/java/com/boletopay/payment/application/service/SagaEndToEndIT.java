@@ -3,6 +3,7 @@ package com.boletopay.payment.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.boletopay.mockprovider.MockSettlementMode;
 import com.boletopay.payment.application.port.out.SagaRepository;
 import com.boletopay.payment.domain.saga.SagaState;
 import com.boletopay.payment.domain.boleto.BoletoParser;
@@ -65,9 +66,10 @@ class SagaEndToEndIT extends IntegrationTest {
   }
 
   @Test
-  void amount66RejectsAndReleases() {
+  void settlementRejectionReleasesOnce() {
+    mockSettlement.mode(MockSettlementMode.REJECT);
     String acc = newAccount(100_000);
-    UUID id = post(DemoBoletos.REJECT_150_66, acc);
+    UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
     driveUntil(id, SagaState.REJECTED);
     await().atMost(Duration.ofSeconds(30)).untilAsserted(
@@ -75,12 +77,16 @@ class SagaEndToEndIT extends IntegrationTest {
 
     assertThat(sagas.findById(id).orElseThrow().reason()).isEqualTo("SETTLEMENT_REJECTED");
     assertThat(balanceOf(acc)).isEqualTo(100_000);
+    assertThat(jdbc.queryForObject(
+        "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
+        Integer.class, id)).isEqualTo(1);
   }
 
   @Test
-  void amount77ParksThenReconcilesToDoneWithoutReleasing() {
+  void lostResponseParksThenReconcilesToDoneWithoutReleasing() {
+    mockSettlement.mode(MockSettlementMode.LOSE_RESPONSE);
     String acc = newAccount(100_000);
-    UUID id = post(DemoBoletos.PARK_150_77, acc);
+    UUID id = post(DemoBoletos.HAPPY_150_00, acc);
 
     await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(sagas.history(id))
         .extracting(TransitionRecord::trigger).contains("SETTLEMENT_OUTCOME_UNKNOWN"));
@@ -93,21 +99,12 @@ class SagaEndToEndIT extends IntegrationTest {
 
     await().atMost(Duration.ofSeconds(30)).untilAsserted(
         () -> assertThat(reservationStatus(id)).isEqualTo("CAPTURED"));
-    assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_077);
+    assertThat(balanceOf(acc)).isEqualTo(100_000 - 15_000);
     assertThat(sagas.history(id)).extracting(TransitionRecord::trigger)
         .containsSubsequence("SETTLEMENT_OUTCOME_UNKNOWN", "SETTLEMENT_CONFIRMED");
     assertThat(jdbc.queryForObject(
         "SELECT count(*) FROM outbox WHERE saga_id = ? AND message_type = 'ReleaseReservation'",
         Integer.class, id)).isZero();
-  }
-
-  @Test
-  void amount99RetriesAndReachesDone() {
-    UUID id = post(DemoBoletos.RETRY_150_99, newAccount(100_000));
-
-    driveUntil(id, SagaState.DONE);
-
-    assertThat(sagas.history(id)).extracting(TransitionRecord::trigger).doesNotContain("SETTLEMENT_OUTCOME_UNKNOWN");
   }
 
   @Test
