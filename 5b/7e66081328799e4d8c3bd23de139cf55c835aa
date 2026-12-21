@@ -1,0 +1,50 @@
+all-in-one/src/test/java/com/boletopay/ApplicationContextIT.java
+  s_97126ecbfb6938::t_381da8329bc9b2 36
+mock-settlement/src/main/resources/db/migration/V401__drop_mock_settlement_probe.sql
+  s_97126ecbfb6938::t_381da8329bc9b2 1
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementStore.java
+  s_97126ecbfb6938::t_381da8329bc9b2 21-22,28,36-43,46-47,50-51,53,76
+README.md
+  s_97126ecbfb6938::t_5af524c31e2cca 33,40,57,59-73,80,84-87,89,116,133,668,677,902,962,1108,1129,1135,1139,1141,1143,1145-1147,1149,1302,1321,1323,1325-1326,1336,1339,1344-1345
+mock-settlement/src/test/java/com/boletopay/MockSettlementServiceIT.java
+  s_97126ecbfb6938::t_381da8329bc9b2 9,52-76
+all-in-one/src/test/java/com/boletopay/payment/application/service/SagaEndToEndIT.java
+  s_97126ecbfb6938::t_381da8329bc9b2 6,69-70,72,80-82,86-87,89,102
+all-in-one/src/main/resources/application.yml
+  s_97126ecbfb6938::t_381da8329bc9b2 19-22
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementController.java
+  s_97126ecbfb6938::t_381da8329bc9b2 38
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementModeController.java
+  s_97126ecbfb6938::t_381da8329bc9b2 1-38
+all-in-one/src/test/java/com/boletopay/support/IntegrationTest.java
+  s_97126ecbfb6938::t_381da8329bc9b2 6-7,53-55,81
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementMode.java
+  s_97126ecbfb6938::t_381da8329bc9b2 1-11
+payment/src/test/java/com/boletopay/payment/domain/boleto/DemoBoletosTest.java
+  s_97126ecbfb6938::t_381da8329bc9b2 17,28-29
+all-in-one/src/test/java/com/boletopay/payment/application/service/ReconciliationIT.java
+  s_97126ecbfb6938::t_5af524c31e2cca 288-289,361-364
+  s_97126ecbfb6938::t_381da8329bc9b2 8,137-139,141,171,173,178,184,196,216,254-256,272,370-371,384,438-439
+payment/src/test/java/com/boletopay/support/DemoBoletos.java
+  s_97126ecbfb6938::t_381da8329bc9b2 7,14
+all-in-one/src/test/java/com/boletopay/mockprovider/MockSettlementIT.java
+  s_97126ecbfb6938::t_381da8329bc9b2 89-90,101-102,104,111-112,115,159,161,174-175,178,183-184,186-187
+mock-settlement/pom.xml
+  s_97126ecbfb6938::t_381da8329bc9b2 42-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5b7e66081328799e4d8c3bd23de139cf55c835aa",
+  "prompts": {},
+  "sessions": {
+    "s_97126ecbfb6938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21baaf5d-e567-40b9-bddc-9f9f8edaf03f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
