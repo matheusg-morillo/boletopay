@@ -1,0 +1,38 @@
+docs/saga.md
+  s_97126ecbfb6938::t_bf515367ce31e4 1-631
+docs/boleto-validation.md
+  s_97126ecbfb6938::t_bf515367ce31e4 1-28
+docs/api.md
+  s_97126ecbfb6938::t_bf515367ce31e4 1-102
+docs/testing.md
+  s_97126ecbfb6938::t_c130146f922dda 21,23
+  s_97126ecbfb6938::t_54642272a3af58 71
+  s_97126ecbfb6938::t_bf515367ce31e4 1-20,22,24-70,72-79
+docs/outbox.md
+  s_97126ecbfb6938::t_bf515367ce31e4 1-132
+docs/architecture.md
+  s_97126ecbfb6938::t_c130146f922dda 18
+  s_97126ecbfb6938::t_54642272a3af58 84-87
+  s_97126ecbfb6938::t_bf515367ce31e4 1-17,19-83,88-197
+docs/mocks.md
+  s_97126ecbfb6938::t_bf515367ce31e4 1-108
+README.md
+  s_97126ecbfb6938::t_54642272a3af58 42,50
+  s_97126ecbfb6938::t_bf515367ce31e4 3,5,7,9,11,14-15,18,20-21,23,25,27-32,34,36-40,44,46,48-49,51,53,55,58-63,66-68,71-83,86,88,90,93-94,97,99,101,103-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c1e36cff583eb2f9e3b3ea092e6736b54c2cdb35",
+  "prompts": {},
+  "sessions": {
+    "s_97126ecbfb6938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21baaf5d-e567-40b9-bddc-9f9f8edaf03f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
