@@ -16,9 +16,9 @@ public class ReconciliationScheduler {
     this.props = props;
   }
 
-  // Spring 6.1 does not parse "5s" in fixedDelayString, so convert with Boot's
+  // Spring 6.1 does not parse "1s" in fixedDelayString, so convert with Boot's
   // DurationStyle.
-  @Scheduled(fixedDelayString = "#{T(org.springframework.boot.convert.DurationStyle).detectAndParse('${reconciliation.interval:5s}').toMillis()}")
+  @Scheduled(fixedDelayString = "#{T(org.springframework.boot.convert.DurationStyle).detectAndParse('${reconciliation.interval:1s}').toMillis()}")
   void scheduled() {
     if (props.enabled()) {
       reconcile.runOnce();

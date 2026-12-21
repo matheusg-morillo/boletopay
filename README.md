@@ -1297,7 +1297,7 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thr
 | Module | Unit tests | Integration tests |
 |---|---|---|
 | `shared` | 22 | none |
-| `payment` | 76 | `PaymentServiceIT` |
+| `payment` | 78 | `PaymentServiceIT` |
 | `balance` | none | `BalanceServiceIT` |
 | `settlement` | 16 | `SettlementServiceIT` |
 | `mock-settlement` | none | `MockSettlementServiceIT` |
