@@ -1,0 +1,21 @@
+Makefile
+  s_97126ecbfb6938::t_4cb8cf4c461ab9 5
+README.md
+  s_97126ecbfb6938::t_cb052b02730e79 56,61-62,306,312-313,662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1f5fd6830837722673674b05d92f11dcf70079d",
+  "prompts": {},
+  "sessions": {
+    "s_97126ecbfb6938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21baaf5d-e567-40b9-bddc-9f9f8edaf03f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
