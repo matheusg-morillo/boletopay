@@ -148,7 +148,7 @@ The repository is a Maven multi-module build. Each service has its own `src/main
 | `balance` | Service on 8081. Reserve, capture and release funds. |
 | `settlement` | Service on 8082. Calls the provider with retry and circuit breaker. |
 | `mock-settlement` | Service on 8083. Fake external provider. No Kafka and no dependency on `shared`. |
-| `all-in-one` | Assembles the four in one JVM and one database (`boletopay`). Not deployed. Owns the integration tests, `ArchitectureTest` and `ReadmeTest`. |
+| `all-in-one` | Assembles the four in one JVM and one database (`boletopay`). Not deployed. Owns the integration tests and `ArchitectureTest`. |
 
 Build one service with `./mvnw -pl payment -am package`. Each service has its own database on the shared Postgres (`payment`, `balance`, `settlement`, `mocksettlement`) and its own outbox table, so no service reads another's data. Flyway scripts live in each module's `db/migration` and use version namespaces so they can merge in `all-in-one`: outbox `V1`, payment `V100`, balance `V200`, mock settlement `V400`.
 
@@ -1299,9 +1299,9 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thr
 | `balance` | none | `BalanceServiceIT` |
 | `settlement` | 26 | `SettlementServiceIT` |
 | `mock-settlement` | none | `MockSettlementServiceIT` |
-| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 120 |
+| `all-in-one` | 9 (`ArchitectureTest`) | 120 |
 
-Each `*ServiceIT` proves that the service starts alone, is healthy and applies exactly its own migrations. Behaviour is tested in `all-in-one`, where all four contexts share one JVM, one Spring context, one database and one broker (each test creates its own account). The test classes named below live there unless they are in a unit test list above. `./mvnw verify` from the root runs everything, and `./mvnw -pl all-in-one -am test -Dtest=ReadmeTest -Dsurefire.failIfNoSpecifiedTests=false` runs only the README checks.
+Each `*ServiceIT` proves that the service starts alone, is healthy and applies exactly its own migrations. Behaviour is tested in `all-in-one`, where all four contexts share one JVM, one Spring context, one database and one broker (each test creates its own account). The test classes named below live there unless they are in a unit test list above. `./mvnw verify` from the root runs everything.
 
 ### Architecture and use-case tests
 
