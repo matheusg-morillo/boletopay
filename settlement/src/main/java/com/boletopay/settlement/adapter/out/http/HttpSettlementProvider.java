@@ -10,8 +10,8 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class HttpSettlementProvider implements SettlementProvider {
@@ -39,8 +39,8 @@ public class HttpSettlementProvider implements SettlementProvider {
       if (response.getStatusCode().value() != 202) {
         throw new SettlementUnavailableException("Settlement system answered " + response.getStatusCode());
       }
-    } catch (ResourceAccessException e) {
-      throw new SettlementUnavailableException("Settlement system unreachable or timed out", e);
+    } catch (RestClientException e) {
+      throw new SettlementUnavailableException("Settlement system unreachable, timed out or answered outside the contract", e);
     }
   }
 
@@ -62,8 +62,8 @@ public class HttpSettlementProvider implements SettlementProvider {
         throw new SettlementUnavailableException("Settlement system answered without a status");
       }
       return String.valueOf(body.get("status"));
-    } catch (ResourceAccessException e) {
-      throw new SettlementUnavailableException("Settlement system unreachable or timed out", e);
+    } catch (RestClientException e) {
+      throw new SettlementUnavailableException("Settlement system unreachable, timed out or answered outside the contract", e);
     }
   }
 }

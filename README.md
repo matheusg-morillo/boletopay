@@ -646,7 +646,7 @@ The key is deterministic, derived from the saga id.
 ### Retry, backoff, circuit breaker
 
 Resilience4j, inside the Settlement Participant. Retry with exponential
-backoff and jitter on timeouts and 5xx only, **never** on an explicit
+backoff and jitter on transport failures only (listed below), **never** on an explicit
 business rejection, which is a final answer. A circuit breaker guards the
 settlement client.
 
@@ -655,7 +655,7 @@ When retries are exhausted or the circuit is open for a `SettlePayment`, the par
 **not** compensate. When a `QuerySettlement` or `CancelSettlement` fails the same way, the
 participant replies `UNREACHABLE` and the saga stays where it is with a backoff.
 
-In the code, Retry wraps the CircuitBreaker, so every attempt counts against the breaker window. All three calls (`POST`, `GET`, cancel) share one breaker. Defaults: 3 attempts, 500ms initial backoff, multiplier 2, 20% jitter; circuit with a 10-call count window, 50% failure threshold, minimum 5 calls and 10s open state. Only transport failures (timeout, connect error, 5xx, a `POST` that does not answer `202`, a query or cancel without `status`) count as failures and are retried.
+In the code, Retry wraps the CircuitBreaker, so every attempt counts against the breaker window. All three calls (`POST`, `GET`, cancel) share one breaker. Defaults: 3 attempts, 500ms initial backoff, multiplier 2, 20% jitter; circuit with a 10-call count window, 50% failure threshold, minimum 5 calls and 10s open state. Only transport failures (timeout, connect error, 4xx, 5xx, a `POST` that does not answer `202`, a query or cancel without a readable `status`) count as failures and are retried.
 
 | Setting | Default | Why |
 |---|---|---|
@@ -1126,7 +1126,7 @@ Three things are mocked: the settlement service, the beneficiário registry and 
 
 **Why it is mocked.** There is no real settlement network to call. The mock is a real HTTP service, the `mock-settlement` module (port 8083 in compose), mounted at `/mock-settlement` (hidden from Swagger), so the client uses real sockets, real read timeouts and real 5xx responses rather than a stubbed method call. Its state lives in its own Postgres database `mocksettlement` (`mock_settlement`, `mock_settlement_probe`), and every operation is its own transaction, so `settle` and `cancel` for the same key are linearizable: both insert with `ON CONFLICT DO NOTHING` and then read the row, and whichever commits first wins. A `POST` stores the request as `IN_FLIGHT` together with the outcome it will resolve to. A `GET` or a cancel first resolves a row once `mock-settlement.resolve-after` (2s) has passed since acceptance.
 
-**Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The provider adapter (`HttpSettlementProvider`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 5xx, a `POST` that does not answer `202`, or a query or cancel body without `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. The client treats any answer to `POST /settlements/{key}` other than `202`, including other 2xx, as unavailable, so it is retried, counts against the circuit breaker, and the saga falls back to a query. The `POST` never carries an outcome. A rejection is a business answer that arrives later, as `REJECTED` from a query, and is never retried.
+**Contract.** Three operations, all addressed by the settlement key `K = stl-{sagaId}`. The provider adapter (`HttpSettlementProvider`) uses a 1s connect timeout and a 2s read timeout. A timeout, a connection failure, a 4xx or 5xx, a `POST` that does not answer `202`, or a query or cancel body that does not decode or has no `status` is a transport failure (`SettlementUnavailableException`): it is retried and it counts against the circuit breaker. The client treats any answer to `POST /settlements/{key}` other than `202`, including other 2xx, as unavailable, so it is retried, counts against the circuit breaker, and the saga falls back to a query. The `POST` never carries an outcome. A rejection is a business answer that arrives later, as `REJECTED` from a query, and is never retried.
 
 | Operation | Request | Response | Meaning |
 |---|---|---|---|
@@ -1299,7 +1299,7 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thr
 | `shared` | 22 | none |
 | `payment` | 78 | `PaymentServiceIT` |
 | `balance` | none | `BalanceServiceIT` |
-| `settlement` | 16 | `SettlementServiceIT` |
+| `settlement` | 26 | `SettlementServiceIT` |
 | `mock-settlement` | none | `MockSettlementServiceIT` |
 | `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 125 |
 
