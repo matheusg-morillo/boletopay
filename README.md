@@ -21,8 +21,6 @@ Requirements: Docker Engine with Compose v2. No Java or Maven is needed on the h
 
 ```bash
 docker compose up --build      # Kafka (KRaft) + Postgres + four services
-./smoke.sh                     # guided tour, needs only curl, grep, sed
-./chaos.sh                     # stops one service at a time (see "Chaos" in section 4)
 ```
 
 Compose uses healthchecks with `depends_on: service_healthy`, so each service starts only after the Kafka and Postgres it uses are ready (`mock-settlement` uses only Postgres). The five topics (`payment.commands`, `balance.commands`, `settlement.commands`, `payment.events`, `payment.dlq`, 3 partitions each) are created idempotently by the services at startup. Flyway creates each service's schema in its own database and seeds the accounts.
@@ -55,13 +53,13 @@ Postgres is published on `localhost:5432` (user and password `boletopay`) and Ka
 
 Paying the R$ 150.00 demo boleto from `ACC-002` produces `REJECTED` with reason `INSUFFICIENT_FUNDS`.
 
-**`./smoke.sh`** walks the whole demo and exits non-zero if any step does not behave as documented:
+**Demo through Swagger UI.** Open http://localhost:8080/swagger-ui/index.html and use "Try it out". Each payment is a `POST /api/v1/payments` with a new `Idempotency-Key` and `payerAccountId` `ACC-001`, followed by `GET /api/v1/payments/status` with the returned `workflowId`. The codes are in section 3.
 
 1. Inquiry of the happy-path boleto.
 2. Payment that reaches `DONE`.
 3. Payment of the `.66` boleto: `REJECTED`.
-4. Payment of the `.77` boleto: settlement records the request, then the `POST` hangs past the client timeout. The saga parks in `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`). The first query finds the payment `SETTLED` and the saga goes straight to `DONE`. On a fresh stack this took about 9 seconds from the payment request (the script prints the elapsed time).
-5. Payment of the `.88` boleto: settlement refuses the `POST` without recording it, so the saga parks. The scheduler queries settlement (`NEVER_SEEN`), resends the same settlement key and settlement accepts it. The script asserts `resendCount >= 1` and `SETTLEMENT_OUTCOME_UNKNOWN` in the history. In this order the circuit breaker is usually open by the time the first query goes out (see section 5, "Retry, backoff, circuit breaker"), so the query is refused, the saga backs off 10s and the whole step took about 25 seconds in the run recorded here. With a closed breaker it is a few seconds. A resend that runs while the breaker is still open fails fast and is tried again, so the resend count can be 2.
+4. Payment of the `.77` boleto: settlement records the request, then the `POST` hangs past the client timeout. The saga parks in `SETTLEMENT_UNKNOWN` (`step: SETTLEMENT_OUTCOME_UNKNOWN`). The first query finds the payment `SETTLED` and the saga goes straight to `DONE`. On a fresh stack this took about 9 seconds from the payment request.
+5. Payment of the `.88` boleto: settlement refuses the `POST` without recording it, so the saga parks. The scheduler queries settlement (`NEVER_SEEN`), resends the same settlement key and settlement accepts it. The final status shows `resendCount` of at least 1 and `SETTLEMENT_OUTCOME_UNKNOWN` in the history. In this order the circuit breaker is usually open by the time the first query goes out (see section 5, "Retry, backoff, circuit breaker"), so the query is refused, the saga backs off 10s and the whole step took about 25 seconds in the run recorded here. With a closed breaker it is a few seconds. A resend that runs while the breaker is still open fails fast and is tried again, so the resend count can be 2.
 6. Replay of step 2 with the same `Idempotency-Key`: same `workflowId`, no second saga.
 
 **Tests.** `./mvnw verify` from the root runs unit tests (`*Test`, surefire) and integration tests (`*IT`, failsafe) of every module. The integration tests start their own Postgres 16 and Kafka 3.7 with Testcontainers, so they need a running Docker daemon but not the compose stack. Docker Engine 29 dropped the old API versions that earlier Testcontainers clients request, so the project pins Testcontainers 1.21.4 or newer. See section 10 for the per-module split.
@@ -305,17 +303,15 @@ saga stays visibly in its current state.
 
 ### Chaos
 
-`./chaos.sh` runs against a stack started with `docker compose up -d --wait`. It stops one service at a time, checks the saga copes, and starts everything again on exit, pass or fail. It needs curl, grep, sed and `docker compose` (it reads the balance with `docker compose exec postgres psql`).
+With the stack up, stop one service at a time with `docker compose stop <service>`, send the requests from Swagger UI, and bring the service back with `docker compose start <service>`. Use the `HAPPY_150_00` boleto and a new `Idempotency-Key` per scenario, except where noted.
 
 | # | Scenario | What it proves |
 |---|---|---|
 | 1 | Balance down at the door | `POST /api/v1/payments` answers `503` `BALANCE_UNAVAILABLE` and stores nothing. After balance is back, the same `Idempotency-Key` gets `202` and the saga reaches `DONE`. |
 | 2 | Status survives balance down | The status of a `DONE` saga answers `200` with `reservation: "UNKNOWN"`. |
-| 3 | Settlement down mid-saga | The saga rests in `RESERVED_BALANCE` with funds held (checked for 8s, the accept timeout is 30s). When settlement is back it reaches `DONE`. |
-| 4 | Payment killed after accepting the request | The saga recovers through payment's own outbox and the step timeout, and reaches `DONE`. |
+| 3 | Settlement down mid-saga | The saga rests in `RESERVED_BALANCE` with funds held. Start settlement again within 30s (the accept timeout, after which the saga parks in `SETTLEMENT_UNKNOWN`) and it reaches `DONE`. |
+| 4 | Payment killed after accepting the request (`docker compose kill payment` right after the `202`) | The saga recovers through payment's own outbox and the step timeout, and reaches `DONE`. |
 | 5 | Settlement provider down | The saga parks in `SETTLEMENT_UNKNOWN` in about 5s, after settlement exhausts its retries and reports the outcome as unknown. The balance does not move while parked. When the provider is back, the saga reaches `DONE` with the reservation `CAPTURED`. |
-
-After a restart the script gives a `503` from payment a 3s grace and prints how many retries the `POST` needed. With the DNS setting described under "With balance down" it needs none.
 
 ### Transactional outbox
 
@@ -663,7 +659,7 @@ In the code, Retry wraps the CircuitBreaker, so every attempt counts against the
 | Settlement call timeout | 2s | Fails fast enough to watch |
 | Retry attempts | 3 | Visible in logs without tedium |
 | Backoff | 500ms, x2, 20% jitter | Park reached in about 7.5s |
-| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | The polling `GET`s count too, so how many successes sit in the window when a `.77` or `.88` fails depends on timing. Failed calls from one of those payments can open the breaker, and the next query is then refused and backs off. This is why the `.88` step of `./smoke.sh` is slower than the others. |
+| Circuit breaker | 10-call window, 50% threshold, minimum 5 calls | The polling `GET`s count too, so how many successes sit in the window when a `.77` or `.88` fails depends on timing. Failed calls from one of those payments can open the breaker, and the next query is then refused and backs off. This is why the `.88` payment is slower when it follows the `.77` one (section 2). |
 | Circuit open duration | 10s | Long enough to observe, short enough to recover |
 | Accept timeout (`saga.accept-timeout`) | 30s | Well past the retry budget, so the scheduler does not race a live `POST` |
 | Poll interval (`saga.poll-interval`) | 2s | Matches the mock's `resolve-after`, so a default payment is settled by the second or third poll |
