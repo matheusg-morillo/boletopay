@@ -1,0 +1,19 @@
+README.md
+  s_97126ecbfb6938::t_627a3783d5cc87 151,1302,1304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "27bd30c78a16b78fb1a15ecc1a7db2f9d0cfe6f6",
+  "prompts": {},
+  "sessions": {
+    "s_97126ecbfb6938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21baaf5d-e567-40b9-bddc-9f9f8edaf03f",
+        "model": "unknown"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
