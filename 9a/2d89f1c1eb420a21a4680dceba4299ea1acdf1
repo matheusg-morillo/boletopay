@@ -1,0 +1,23 @@
+docs/architecture.md
+  s_5935e92f978bb8::t_cf391d8de8ff42 84
+README.md
+  s_5935e92f978bb8::t_cf391d8de8ff42 23-24
+compose.yaml
+  s_5935e92f978bb8::t_cf391d8de8ff42 28-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9a2d89f1c1eb420a21a4680dceba4299ea1acdf1",
+  "prompts": {},
+  "sessions": {
+    "s_5935e92f978bb8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca893e4-c53a-4455-bf0a-8dd89dc563e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
