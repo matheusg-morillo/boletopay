@@ -20,6 +20,8 @@ make down     # stop (make clean also deletes the data)
 | [localhost:8080](http://localhost:8080/swagger-ui/index.html) | Inquire a boleto, pay it, check the payment status |
 | [localhost:8083](http://localhost:8083/swagger-ui/index.html) | Choose how the settlement mock behaves |
 
+[AKHQ](http://localhost:8084) (`localhost:8084`) shows the Kafka topics, their messages and the consumer groups.
+
 If you ran an older version of this project, run `make clean` once before `make up`.
 
 ## Try the scenarios

@@ -81,7 +81,7 @@ Compose uses healthchecks with `depends_on: service_healthy`, so each service st
 
 Each service module defaults to its own port (8080 to 8083) (`server.port: ${SERVER_PORT:...}`), so the four `*ServiceApplication` classes can run side by side from an IDE. In compose every container sets `SERVER_PORT=8080` and the host port maps to it.
 
-Postgres is published on `localhost:5432` (user and password `boletopay`) and Kafka on `localhost:29092`, in case you want to look inside while a saga runs. One Postgres instance holds four databases, `payment`, `balance`, `settlement` and `mocksettlement`, created by `docker/postgres/init.sql`.
+Postgres is published on `localhost:5432` (user and password `boletopay`) and Kafka on `localhost:29092` (AKHQ, a UI for the topics and messages, on `localhost:8084`), in case you want to look inside while a saga runs. One Postgres instance holds four databases, `payment`, `balance`, `settlement` and `mocksettlement`, created by `docker/postgres/init.sql`.
 
 Every service answers `/actuator/health` on its own port.
 
