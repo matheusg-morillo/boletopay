@@ -1,0 +1,19 @@
+compose.debug.yaml
+  s_163c9f78187348::t_7f3fe4922358b4 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a52c3725d3e0bc92eda2c09599cefc8189ebf70c",
+  "prompts": {},
+  "sessions": {
+    "s_163c9f78187348": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aca4da56-23c4-4a22-83b6-77c6b93160b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
