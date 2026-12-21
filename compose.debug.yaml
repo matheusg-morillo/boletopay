@@ -1,0 +1,19 @@
+# Opens a JDWP port on each service, on localhost only, so a debugger can attach:
+#   docker compose -f compose.yaml -f compose.debug.yaml up -d --build --wait
+services:
+  payment:
+    ports: ["127.0.0.1:5005:5005"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+  balance:
+    ports: ["127.0.0.1:5006:5005"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+  settlement:
+    ports: ["127.0.0.1:5007:5005"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+  mock-settlement:
+    ports: ["127.0.0.1:5008:5005"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
