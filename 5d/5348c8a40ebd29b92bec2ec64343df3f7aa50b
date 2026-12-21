@@ -1,0 +1,19 @@
+README.md
+  s_26bf896fea6d1c::t_fb5c8627f73ee6 94-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d5348c8a40ebd29b92bec2ec64343df3f7aa50b",
+  "prompts": {},
+  "sessions": {
+    "s_26bf896fea6d1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e4c69af-46b9-4df2-be2c-fb99e22a6463",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
