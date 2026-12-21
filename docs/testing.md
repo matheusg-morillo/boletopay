@@ -68,7 +68,7 @@ The give-up deadline (30 minutes) is not reachable in a live demo, so cases 9 an
 
 ## Stopping a service by hand
 
-With the stack up, stop one service at a time with `docker compose stop <service>`, send the requests from Swagger UI, and bring the service back with `docker compose start <service>`. Use the [`HAPPY_150_00`](api.md#demo-boletos) boleto and a new `Idempotency-Key` per scenario, except where noted.
+With the stack up, stop one service at a time with `docker compose stop <service>`, send the requests from Swagger UI, and bring the service back with `docker compose start <service>`. Use the [R$ 150.00 boleto](demo-data.md#boletos) and a new `Idempotency-Key` per scenario, except where noted.
 
 | # | Scenario | What it proves |
 |---|---|---|

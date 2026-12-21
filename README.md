@@ -50,7 +50,7 @@ Swagger cannot redeliver a Kafka message (C) or send simultaneous requests (D). 
 | C | `BalanceIT.duplicateReserveHoldsFundsOnce`, `BalanceIT.duplicateReleaseCreditsOnceAndRepeatsTheAnswer`, `MockSettlementIT.repeatPostOnKnownKeyIsAccepted`, `SagaOrchestratorIT.duplicateSettledCapturesOnce` |
 | D | `PaymentApiIT.concurrentIdenticalRequestsCreateExactlyOneSaga` |
 
-Other data to play with: account `ACC-002` has only R$ 100.00, so the R$ 150.00 boleto above ends in `INSUFFICIENT_FUNDS`. Code `886700000005899000000005000000000000000000000000` is an arrecadação boleto of R$ 89.90.
+The other accounts and boletos you can use are in [demo data](docs/demo-data.md).
 
 ## How it works
 
@@ -100,6 +100,7 @@ Both run on the host and need Java 21.
 
 | Document | What is in it |
 |---|---|
+| [Demo data](docs/demo-data.md) | Accounts and boletos to use in the demo |
 | [API](docs/api.md) | Requests, responses and error codes |
 | [Architecture](docs/architecture.md) | Modules, contexts, Kafka topics, what was left out |
 | [The saga](docs/saga.md) | States, transitions, timeouts, reconciliation, idempotency, sequence diagrams |

@@ -4,18 +4,7 @@
 
 Swagger UI: http://localhost:8080/swagger-ui/index.html
 
-## Demo boletos
-
-The boleto does not choose the outcome of the settlement: the [mode of the mock](mocks.md#settlement-service) does, so the same boleto serves every scenario.
-
-These boletos are demo data generated for this project (bank 341, due 2030-12-31, see [boleto-validation.md](boleto-validation.md#verification-sources) for the real-sample fixtures used to verify the validator). The `payerAccountId` is `ACC-001` below.
-
-| Name | Code | Amount | Notes |
-|---|---|---|---|
-| `HAPPY_150_00` | `34190000090000000000000000000000931380000015000` | R$ 150.00 | Bank título |
-| `ARRECADACAO_89_90` | `886700000005899000000005000000000000000000000000` | R$ 89.90 | Arrecadação. Inquiry returns `dueDate.source = NOT_AVAILABLE` |
-
-Insufficient funds is triggered by amount against the seeded balance (`HAPPY_150_00` from `ACC-002`).
+The accounts and boletos used in the examples are in [demo-data.md](demo-data.md).
 
 ## Inquiry
 
