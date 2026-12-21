@@ -430,13 +430,13 @@ Defaults in the code: poll every 200ms, 5s send timeout, 100 rows per cycle, 10 
 
 ## 5. The saga
 
-An orchestrator with a persisted transition table. A single `SagaOrchestrator` owns all state transitions; participants (validation, balance, settlement) are independent Kafka consumers that do work and report results back. Legal transitions live in one class (`TransitionTable`), and every message is published through the transactional outbox.
+An orchestrator with a persisted transition table. A single `SagaOrchestratorService` owns all state transitions; participants (validation, balance, settlement) are independent Kafka consumers that do work and report results back. Legal transitions live in one class (`TransitionTable`), and every message is published through the transactional outbox.
 
 ### Components
 
 | Component | Does | Never does |
 |---|---|---|
-| **Orchestrator** (`SagaOrchestrator`) | Owns the transition function. Writes saga state, transition history, the settlement key, and outbox rows (commands). | Calls external services. All its I/O is Postgres. |
+| **Orchestrator** (`SagaOrchestratorService`) | Owns the transition function. Writes saga state, transition history, the settlement key, and outbox rows (commands). | Calls external services. All its I/O is Postgres. |
 | **Validation Participant** (`ValidateBarcode`) | Re-validates the barcode, reports the result. | Touches saga state. |
 | **Balance Participant** (`ReserveBalance`, `CaptureReservation`, `ReleaseReservation`) | Reserves, captures and releases funds. | Touches saga state. |
 | **Settlement Participant** (`SettlePayment`, `QuerySettlement`, `CancelSettlement`, using the `SettlementProvider` port) | Runs each command as one HTTP call with retry and circuit breaker, then writes one outbox row with the reply. | Keeps state of its own, or decides what a reply means for the saga. |
@@ -1093,7 +1093,7 @@ The brief asks for this boundary to be surfaced, so it is stated here as a contr
 | Family detection | Position 1 == `8` ⇒ arrecadação/convênio; otherwise bank título |
 | **All verifying digits** | Modulo 10 and modulo 11 per family (section 8) |
 | Linha digitável ⇄ barcode conversion | Field reordering per FEBRABAN layout |
-| **Amount** | Barcode positions 10–19, in centavos |
+| **Amount** | Barcode positions 10–19 (bank título) or 5–15 (arrecadação with an effective amount), in centavos |
 | **Due date** (bank título only) | Positions 6–9 date factor + base date |
 | Bank code, currency code | Positions 1–3, 4 |
 
@@ -1297,11 +1297,11 @@ Integration tests use Testcontainers (Postgres 16, Kafka 3.7). No test uses `Thr
 | Module | Unit tests | Integration tests |
 |---|---|---|
 | `shared` | 22 | none |
-| `payment` | 73 | `PaymentServiceIT` |
+| `payment` | 76 | `PaymentServiceIT` |
 | `balance` | none | `BalanceServiceIT` |
 | `settlement` | 16 | `SettlementServiceIT` |
 | `mock-settlement` | none | `MockSettlementServiceIT` |
-| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 123 |
+| `all-in-one` | 12 (including `ArchitectureTest` and `ReadmeTest`) | 125 |
 
 Each `*ServiceIT` proves that the service starts alone, is healthy and applies exactly its own migrations. Behaviour is tested in `all-in-one`, where all four contexts share one JVM, one Spring context, one database and one broker (each test creates its own account). The test classes named below live there unless they are in a unit test list above. `./mvnw verify` from the root runs everything, and `./mvnw -pl all-in-one -am test -Dtest=ReadmeTest -Dsurefire.failIfNoSpecifiedTests=false` runs only the README checks.
 
