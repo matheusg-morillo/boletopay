@@ -1,0 +1,41 @@
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementMode.java
+  s_5935e92f978bb8::t_a27b53bcd69084 10-12
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementModeController.java
+  s_5935e92f978bb8::t_a27b53bcd69084 33-34
+docs/saga.md
+  s_5935e92f978bb8::t_95b0df9bb5b257 494-495
+all-in-one/src/test/java/com/boletopay/payment/application/service/SagaEndToEndIT.java
+  s_5935e92f978bb8::t_a27b53bcd69084 7,35-36,113-139
+  s_5935e92f978bb8::t_be8eae7f8f4377 140-144
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementController.java
+  s_5935e92f978bb8::t_a27b53bcd69084 42-45,49-58
+mock-settlement/src/test/java/com/boletopay/MockSettlementServiceIT.java
+  s_5935e92f978bb8::t_95b0df9bb5b257 74
+README.md
+  s_5935e92f978bb8::t_95b0df9bb5b257 41,45,53
+docs/mocks.md
+  s_5935e92f978bb8::t_95b0df9bb5b257 60,62
+mock-settlement/src/main/java/com/boletopay/mockprovider/MockSettlementStore.java
+  s_5935e92f978bb8::t_a27b53bcd69084 47
+docs/testing.md
+  s_5935e92f978bb8::t_95b0df9bb5b257 57
+all-in-one/src/test/java/com/boletopay/mockprovider/MockSettlementIT.java
+  s_5935e92f978bb8::t_a27b53bcd69084 123-135
+  s_5935e92f978bb8::t_613ef57bb94853 122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "951f6f6a3ed50dfd421b5d0b1432ef52836c8222",
+  "prompts": {},
+  "sessions": {
+    "s_5935e92f978bb8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca893e4-c53a-4455-bf0a-8dd89dc563e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Matheus Morillo <matheus.morillo2000@gmail.com>"
+    }
+  }
+}
